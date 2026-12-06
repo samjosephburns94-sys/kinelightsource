@@ -1,7 +1,7 @@
 'use client';
 import { appAudio } from './_lumen/appAudio';
 import { later, cancel, freezeTimers, thawTimers } from './_lumen/pauseClock';
-import { Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Moon, Redo2, Sun, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
+import { SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Moon, Redo2, Sun, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
 import GetStarted from './_lumen/GetStarted';
 import SecondScreen from './_lumen/SecondScreen';
 import { watchKeyHints } from './_lumen/keyHints';
@@ -65,6 +65,7 @@ import { wallFade, wallTo } from './_lumen/wallFade';
 import { deck } from './_lumen/deck';
 import LooksPicker from './_lumen/LooksPicker';
 import MidiPage from './_lumen/MidiPage';
+import MixerPage from './_lumen/MixerPage';
 import { Look3dMaker } from './_lumen/look3d';
 import { changedFixtures, pick, trackedState, withHistory } from './_lumen/cueTrack';
 import { patternNames, pickPattern, type Pattern } from './_lumen/spread';
@@ -149,7 +150,7 @@ if (typeof window !== 'undefined') (window as unknown as { lumenEngine: Engine }
 
 const nav: [ViewKey, string, typeof Box][] = [
   ['control', 'Control', SlidersHorizontal], ['busk', 'Busk', Grid2x2], ['cues', 'Shows', ListOrdered], ['cuelist', 'Cues', ListChecks], ['media', 'Media', Clapperboard], ['videomap', 'Video mapping', MonitorPlay], ['stage', 'Stage', Box], ['patch', 'Fixtures', Boxes], ['inuse', 'Fixtures in use', Layers], ['library', 'Library', Library],
-  ['groups', 'Groups', Users], ['looks', 'Looks', Eye], ['midi', 'MIDI & controllers', Gamepad2], ['sfx', 'Pyro & SFX', Flame], ['house', 'House lights', LampCeiling], ['tracking', 'Camera tracking', Camera], ['network', 'Output', Activity], ['monitor', 'Network', Radar], ['disk', 'Disk', HardDrive], ['settings', 'Settings', Settings],
+  ['groups', 'Groups', Users], ['looks', 'Looks', Eye], ['midi', 'MIDI & controllers', Gamepad2], ['mixer', 'Sound mixer', SlidersVertical], ['sfx', 'Pyro & SFX', Flame], ['house', 'House lights', LampCeiling], ['tracking', 'Camera tracking', Camera], ['network', 'Output', Activity], ['monitor', 'Network', Radar], ['disk', 'Disk', HardDrive], ['settings', 'Settings', Settings],
 ];
 
 /** The keys that work on each screen (shown under the top bar while Shortcuts is on). */
@@ -162,7 +163,7 @@ const onScreen: Partial<Record<ViewKey, [string, string][]>> = {
   sfx: [['B', 'Blackout (pyro stays safe)']],
 };
 /** Short names for the side bar, where space is tight. */
-const railLabel: Partial<Record<ViewKey, string>> = { midi: 'MIDI', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map' };
+const railLabel: Partial<Record<ViewKey, string>> = { midi: 'MIDI', mixer: 'Mixer', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map' };
 const navLabel = (v: ViewKey) => (v === 'start' ? 'Get started' : v === 'account' ? 'Account' : nav.find((n) => n[0] === v)?.[1] || v);
 /**
  * Screens that belong to Kinelight Pro: locked (with Upgrade) on a plan that doesn't include them. 'core' screens are
@@ -2166,6 +2167,7 @@ export default function Home() {
               {view === 'groups' && <Locked feature="core" name="Groups"><GroupsPage /></Locked>}
               {view === 'looks' && <Locked feature="core" name="Looks"><LooksPage /></Locked>}
               {view === 'midi' && <MidiPage />}
+              {view === 'mixer' && <MixerPage />}
               {view === 'sfx' && <Locked feature="pyro"><SfxPage /></Locked>}
               {view === 'house' && <Locked feature="core"><HousePage /></Locked>}
               {view === 'disk' && <Locked feature="core"><DiskPage /></Locked>}

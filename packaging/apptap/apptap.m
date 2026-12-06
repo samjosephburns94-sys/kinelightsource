@@ -1,16 +1,19 @@
-// kinelight-apptap — Kinelight's app-audio helper (macOS 14.2 or newer).
+// kinelight-apptap — Kinelight's sound-mixer helper (macOS 14.2 or newer).
 //
-// Takes the sound of one app (Spotify, Apple Music, a browser…) away from where it normally plays and plays it on a
-// chosen output device and channel pair instead, at a chosen level. Uses Apple's Core Audio process taps: the app is
-// muted at its own output while it is being taken, and plays normally again as soon as the route stops (or this helper
-// quits). The first time, macOS asks for "System Audio Recording" for Kinelight.
+// Feeds: each is an output device and channel pair (the foyer, a second room…) with a mix of sources played into it —
+// apps (Spotify, Apple Music, a browser…) and a copy of Kinelight's own sound — each at its own level. Uses Apple's
+// Core Audio process taps. An app in any feed is muted at its own output while it's being played (it plays normally
+// again when it's taken out, or this helper quits); Kinelight's own sound is copied, never muted, so the main output
+// keeps playing as it always has. The first time, macOS asks for "System Audio Recording" for Kinelight.
 //
 // Driven by Kinelight's bridge over stdin / stdout, one JSON object per line:
-//   in:  {"cmd":"list"}                                   → {"type":"list","apps":[…],"outputs":[…]}
-//   in:  {"cmd":"set","routes":[{"id":"1","bundle":"com.spotify.client","output":"<device UID>","channel":0,"gain":1,"on":true}]}
-//                                                          → {"type":"routes","routes":{"1":{"status":"playing"}}}
-//   out, ten times a second while any route is on:         {"type":"levels","levels":{"1":0.42}}
-// When stdin closes (the bridge has gone) every route is stopped and the helper exits.
+//   in:  {"cmd":"list"}  → {"type":"list","apps":[…],"outputs":[…],"self":"<Kinelight's bundle id or empty>"}
+//   in:  {"cmd":"set","feeds":[{"id":"2","output":"<device UID>","channel":0,"on":true,
+//          "sources":[{"id":"1","bundle":"com.spotify.client","mute":true,"gain":0.8},{"id":"0","self":true,"gain":1}]}]}
+//        → {"type":"feeds","feeds":{"2":{"status":"playing","sources":{"1":"tapped","0":"waiting"}}}}
+//   in:  {"cmd":"gain","feed":"2","source":"1","gain":0.5}
+//   out, ten times a second while any feed is on: {"type":"levels","levels":{"2":{"out":0.4,"src":{"1":0.3}}}}
+// When stdin closes (the bridge has gone) every feed is stopped and the helper exits.
 //
 // Build:  xcrun clang -fobjc-arc -O2 -mmacosx-version-min=14.2 -framework Foundation -framework AppKit \
 //           -framework CoreAudio apptap.m -o kinelight-apptap
@@ -155,83 +158,143 @@ static NSArray *outputList(void) {
   return out;
 }
 
-// ---------------------------------------------------------------- One route: an app → an output's channel pair
+// ---------------------------------------------------------------- One feed: sources mixed into an output's channel pair
 
+#define MAX_SRC 16
 typedef struct {
   _Atomic float gain;      // the level wanted (set from the main thread)
-  float applied;           // the level the last buffer ended at (audio thread only: ramps, so no clicks)
+  float applied;           // where the last buffer ended (audio thread only: ramps, so no clicks)
   _Atomic float peak;      // loudest sample since the meter last read it
+  int buf;                 // index of its first input buffer, counted back from the end of the input list
+  int split;               // one buffer per channel
+  int channels;            // 1 or 2
+} SrcRT;
+typedef struct {
   int outChannel;          // first output channel, from 0
-  int tapChannels;         // 1 or 2
-  BOOL tapSplit;           // the tap gives one buffer per channel
-} RT;
+  int nsrc;
+  int tapBufs;             // input buffers that belong to the taps (the last ones of the list)
+  _Atomic float outPeak;
+  SrcRT src[MAX_SRC];
+} FeedRT;
 
 static OSStatus ioproc(AudioObjectID dev, const AudioTimeStamp *now, const AudioBufferList *in, const AudioTimeStamp *inTime,
                        AudioBufferList *out, const AudioTimeStamp *outTime, void *ctx) {
-  RT *rt = (RT *)ctx;
-  if (!in || !out || in->mNumberBuffers == 0 || out->mNumberBuffers == 0) return noErr;
-  // The tap is the last input stream(s): the output device's own inputs, if it has any, come first.
-  const AudioBuffer *last = &in->mBuffers[in->mNumberBuffers - 1];
-  const float *l = NULL, *r = NULL; UInt32 ls = 1, rs = 1, frames = 0;
-  if (rt->tapSplit && rt->tapChannels >= 2 && in->mNumberBuffers >= 2) {
-    const AudioBuffer *lb = &in->mBuffers[in->mNumberBuffers - 2];
-    l = lb->mData; r = last->mData; frames = MIN(lb->mDataByteSize, last->mDataByteSize) / sizeof(float);
-  } else {
-    UInt32 nch = MAX(1u, last->mNumberChannels);
-    l = last->mData; r = nch >= 2 ? (const float *)last->mData + 1 : last->mData; ls = rs = nch;
-    frames = last->mDataByteSize / (sizeof(float) * nch);
+  FeedRT *f = (FeedRT *)ctx;
+  if (!in || !out || out->mNumberBuffers == 0 || f->nsrc == 0 || (int)in->mNumberBuffers < f->tapBufs) return noErr;
+  // The taps are the last input streams, in the order they were added (the output device's own inputs come first).
+  int first = (int)in->mNumberBuffers - f->tapBufs;
+  const float *L[MAX_SRC], *R[MAX_SRC]; UInt32 ls[MAX_SRC], rs[MAX_SRC], frames = UINT32_MAX;
+  float from[MAX_SRC], to[MAX_SRC], peak[MAX_SRC];
+  for (int k = 0; k < f->nsrc; k++) {
+    SrcRT *s = &f->src[k];
+    const AudioBuffer *a = &in->mBuffers[first + s->buf];
+    if (s->split && s->channels >= 2) {
+      const AudioBuffer *b = &in->mBuffers[first + s->buf + 1];
+      L[k] = a->mData; R[k] = b->mData; ls[k] = rs[k] = 1; frames = MIN(frames, MIN(a->mDataByteSize, b->mDataByteSize) / sizeof(float));
+    } else {
+      UInt32 nch = MAX(1u, a->mNumberChannels);
+      L[k] = a->mData; R[k] = nch >= 2 ? (const float *)a->mData + 1 : a->mData; ls[k] = rs[k] = nch;
+      frames = MIN(frames, a->mDataByteSize / (sizeof(float) * nch));
+    }
+    from[k] = s->applied; to[k] = atomic_load_explicit(&s->gain, memory_order_relaxed); peak[k] = 0;
   }
-  if (!l || !r || frames == 0) return noErr;
-  float target = atomic_load_explicit(&rt->gain, memory_order_relaxed), from = rt->applied, peak = 0;
+  if (frames == UINT32_MAX || frames == 0) return noErr;
+  float outPeak = 0;
   int base = 0;
   for (UInt32 b = 0; b < out->mNumberBuffers; b++) {
     AudioBuffer *ob = &out->mBuffers[b];
     int nch = (int)MAX(1u, ob->mNumberChannels);
-    for (int c = 0; c < nch; c++) {
+    float *dst = (float *)ob->mData;
+    if (dst) for (int c = 0; c < nch; c++) {
       int ch = base + c;
-      if (ch != rt->outChannel && ch != rt->outChannel + 1) continue;
-      const float *src = ch == rt->outChannel ? l : r; UInt32 step = ch == rt->outChannel ? ls : rs;
-      float *dst = (float *)ob->mData; if (!dst) continue;
+      if (ch != f->outChannel && ch != f->outChannel + 1) continue;
+      BOOL left = ch == f->outChannel;
       UInt32 n = MIN(frames, ob->mDataByteSize / (sizeof(float) * (UInt32)nch));
       for (UInt32 i = 0; i < n; i++) {
-        float g = from + (target - from) * ((float)(i + 1) / (float)n);
-        float v = src[i * step] * g;
-        dst[i * nch + c] = v;
-        float a = fabsf(v); if (a > peak) peak = a;
+        float t = (float)(i + 1) / (float)n, sum = 0;
+        for (int k = 0; k < f->nsrc; k++) {
+          const float *src = left ? L[k] : R[k];
+          if (!src) continue;
+          float v = src[i * (left ? ls[k] : rs[k])] * (from[k] + (to[k] - from[k]) * t);
+          float a = fabsf(v); if (a > peak[k]) peak[k] = a;
+          sum += v;
+        }
+        dst[i * nch + c] = sum;
+        float a = fabsf(sum); if (a > outPeak) outPeak = a;
       }
     }
     base += nch;
   }
-  rt->applied = target;
-  if (peak > atomic_load_explicit(&rt->peak, memory_order_relaxed)) atomic_store_explicit(&rt->peak, peak, memory_order_relaxed);
+  for (int k = 0; k < f->nsrc; k++) {
+    SrcRT *s = &f->src[k]; s->applied = to[k];
+    if (peak[k] > atomic_load_explicit(&s->peak, memory_order_relaxed)) atomic_store_explicit(&s->peak, peak[k], memory_order_relaxed);
+  }
+  if (outPeak > atomic_load_explicit(&f->outPeak, memory_order_relaxed)) atomic_store_explicit(&f->outPeak, outPeak, memory_order_relaxed);
   return noErr;
 }
 
-@interface Route : NSObject
-@property (copy) NSString *rid, *bundle, *output, *status, *error;
-@property int channel;
-@property float gain;
-@property BOOL on;
-@property (strong) NSArray<NSNumber *> *tapped;
-@property double lastSound, startedAt, failedAt;
-@end
-
-@implementation Route {
-  AudioObjectID _tap, _agg;
-  AudioDeviceIOProcID _proc;
-  AudioObjectID _outDev;
-  RT *_rt;
+/** The app this helper lives inside (Kinelight), so its own sound can be copied. Empty in the browser version. */
+static NSString *selfBundle(void) {
+  NSString *me = NSBundle.mainBundle.executablePath.stringByResolvingSymlinksInPath ?: @"";
+  for (NSRunningApplication *r in NSWorkspace.sharedWorkspace.runningApplications) {
+    NSString *p = r.bundleURL.path;
+    if (p.length && r.bundleIdentifier.length && [me hasPrefix:[p stringByAppendingString:@"/"]]) return r.bundleIdentifier;
+  }
+  return @"";
 }
 
+@interface Source : NSObject
+@property (copy) NSString *sid, *bundle;
+@property BOOL isSelf, mute;
+@property float gain;
+@property double lastSound;
+@end
+@implementation Source @end
+
+@interface Feed : NSObject
+@property (copy) NSString *fid, *output, *status, *error;
+@property int channel;
+@property BOOL on;
+@property (strong) NSMutableArray<Source *> *sources;
+/** Which sources are in the running mix, and the audio objects each was tapped with (to see when they change). */
+@property (strong) NSArray<NSString *> *mixed;
+@property (strong) NSDictionary<NSString *, NSArray *> *tappedObjs;
+@property double startedAt, failedAt;
+@end
+
+@implementation Feed {
+  NSMutableArray<NSNumber *> *_taps;
+  AudioObjectID _agg, _outDev;
+  AudioDeviceIOProcID _proc;
+  FeedRT *_rt;
+}
+
+- (instancetype)init { if ((self = [super init])) { _taps = [NSMutableArray array]; _sources = [NSMutableArray array]; } return self; }
 - (BOOL)running { return _proc != NULL; }
+- (NSString *)bundleOf:(Source *)s { return s.isSelf ? selfBundle() : s.bundle; }
 
-- (void)setLevel:(float)g { self.gain = g; if (_rt) atomic_store_explicit(&_rt->gain, g, memory_order_relaxed); }
+- (void)setGain:(float)g forSource:(NSString *)sid {
+  for (Source *s in self.sources) if ([s.sid isEqualToString:sid]) s.gain = g;
+  if (!_rt) return;
+  NSUInteger k = [self.mixed indexOfObject:sid];
+  if (k != NSNotFound && k < (NSUInteger)_rt->nsrc) atomic_store_explicit(&_rt->src[k].gain, g, memory_order_relaxed);
+}
 
-- (float)takePeak { if (!_rt) return 0; return atomic_exchange_explicit(&_rt->peak, 0.0f, memory_order_relaxed); }
+/** Peaks since last asked: the feed's output, and each source in the mix. */
+- (NSDictionary *)takePeaks:(double)now {
+  if (!_rt) return @{ @"out": @0, @"src": @{} };
+  NSMutableDictionary *src = [NSMutableDictionary dictionary];
+  for (NSUInteger k = 0; k < self.mixed.count && k < (NSUInteger)_rt->nsrc; k++) {
+    float p = atomic_exchange_explicit(&_rt->src[k].peak, 0.0f, memory_order_relaxed);
+    src[self.mixed[k]] = @(p);
+    if (p > 0.0005f) for (Source *s in self.sources) if ([s.sid isEqualToString:self.mixed[k]]) s.lastSound = now;
+  }
+  return @{ @"out": @(atomic_exchange_explicit(&_rt->outPeak, 0.0f, memory_order_relaxed)), @"src": src };
+}
 
 - (void)fail:(NSString *)why { [self stop]; self.status = @"error"; self.error = why; self.failedAt = CFAbsoluteTimeGetCurrent(); }
 
-/** Make the tap and the device it plays through, and start it. Leaves status "waiting" if the app has no sound yet. */
+/** Build the mix: a tap for each source whose app is making sound (or could), all into one device with the output. */
 - (void)start {
   [self stop];
   self.error = nil;
@@ -241,42 +304,60 @@ static OSStatus ioproc(AudioObjectID dev, const AudioTimeStamp *now, const Audio
   int outCh = channelCount(_outDev, kAudioObjectPropertyScopeOutput);
   int firstCh = self.channel;
   if (firstCh + 1 >= outCh && outCh > 1) firstCh = MAX(0, outCh - 2);   // a pair the device no longer has: its last pair
-  NSArray *objs = objectsFor(self.bundle, audioProcesses(), NULL);
-  if (!objs.count) { self.status = @"waiting"; return; }
-
-  CATapDescription *desc = [[CATapDescription alloc] initStereoMixdownOfProcesses:objs];
-  desc.name = [NSString stringWithFormat:@"Kinelight %@", self.bundle];
-  desc.muteBehavior = CATapMutedWhenTapped;   // the app goes quiet at its own output only while Kinelight plays it
-  @try { [desc setValue:@YES forKey:@"privateTap"]; } @catch (NSException *e) { /* only hides the tap from other apps */ }
-  AudioObjectID tap = kAudioObjectUnknown;
-  OSStatus err = AudioHardwareCreateProcessTap(desc, &tap);
-  if (err != noErr || tap == kAudioObjectUnknown) { [self fail:[NSString stringWithFormat:@"tap %d", (int)err]]; return; }
-  _tap = tap;
-  NSString *tapUID = stringProp(tap, kAudioTapPropertyUID);
-  if (!tapUID.length) { [self fail:@"tap uid"]; return; }
-
-  _rt = calloc(1, sizeof(RT));
-  atomic_store(&_rt->gain, self.gain); _rt->applied = self.gain;
-  _rt->outChannel = firstCh; _rt->tapChannels = 2; _rt->tapSplit = NO;
-  AudioObjectPropertyAddress fa = addr(kAudioTapPropertyFormat, kAudioObjectPropertyScopeGlobal);
-  AudioStreamBasicDescription fmt = {0}; UInt32 fs = sizeof(fmt);
-  if (AudioObjectGetPropertyData(tap, &fa, 0, NULL, &fs, &fmt) == noErr) {
-    _rt->tapChannels = (int)MAX(1u, MIN(2u, fmt.mChannelsPerFrame));
-    _rt->tapSplit = (fmt.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+  NSArray *procs = audioProcesses();
+  NSMutableArray *mixed = [NSMutableArray array], *tapUIDs = [NSMutableArray array];
+  NSMutableDictionary *objsBy = [NSMutableDictionary dictionary];
+  _rt = calloc(1, sizeof(FeedRT));
+  _rt->outChannel = firstCh;
+  int bufs = 0;
+  for (Source *s in self.sources) {
+    if (_rt->nsrc >= MAX_SRC) break;
+    NSString *bundle = [self bundleOf:s];
+    if (!bundle.length) continue;
+    NSArray *objs = objectsFor(bundle, procs, NULL);
+    if (!objs.count) continue;
+    CATapDescription *desc = [[CATapDescription alloc] initStereoMixdownOfProcesses:objs];
+    desc.name = [NSString stringWithFormat:@"Kinelight %@", bundle];
+    // Apps go quiet at their own output while they're in a feed; Kinelight's own sound is only copied.
+    desc.muteBehavior = (s.mute && !s.isSelf) ? CATapMutedWhenTapped : CATapUnmuted;
+    @try { [desc setValue:@YES forKey:@"privateTap"]; } @catch (NSException *e) { /* only hides the tap from other apps */ }
+    AudioObjectID tap = kAudioObjectUnknown;
+    OSStatus err = AudioHardwareCreateProcessTap(desc, &tap);
+    if (err != noErr || tap == kAudioObjectUnknown) { [self fail:[NSString stringWithFormat:@"tap %d", (int)err]]; return; }
+    [_taps addObject:@(tap)];
+    NSString *uid = stringProp(tap, kAudioTapPropertyUID);
+    if (!uid.length) { [self fail:@"tap uid"]; return; }
+    SrcRT *r = &_rt->src[_rt->nsrc];
+    r->channels = 2; r->split = 0;
+    AudioObjectPropertyAddress fa = addr(kAudioTapPropertyFormat, kAudioObjectPropertyScopeGlobal);
+    AudioStreamBasicDescription fmt = {0}; UInt32 fs = sizeof(fmt);
+    if (AudioObjectGetPropertyData(tap, &fa, 0, NULL, &fs, &fmt) == noErr) {
+      r->channels = (int)MAX(1u, MIN(2u, fmt.mChannelsPerFrame));
+      r->split = (fmt.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
+    }
+    r->buf = bufs; bufs += (r->split && r->channels >= 2) ? 2 : 1;
+    atomic_store(&r->gain, s.gain); r->applied = s.gain;
+    _rt->nsrc++;
+    [mixed addObject:s.sid]; [tapUIDs addObject:uid]; objsBy[s.sid] = objs;
   }
+  _rt->tapBufs = bufs;
+  self.mixed = mixed; self.tappedObjs = objsBy;
+  if (!mixed.count) { [self stop]; self.mixed = @[]; self.tappedObjs = @{}; self.status = @"waiting"; return; }
 
+  NSMutableArray *tapList = [NSMutableArray array];
+  for (NSString *uid in tapUIDs) [tapList addObject:@{ @(kAudioSubTapUIDKey): uid, @(kAudioSubTapDriftCompensationKey): @YES }];
   NSDictionary *d = @{
-    @(kAudioAggregateDeviceNameKey): [NSString stringWithFormat:@"Kinelight %@", self.bundle],
+    @(kAudioAggregateDeviceNameKey): @"Kinelight feed",
     @(kAudioAggregateDeviceUIDKey): [NSString stringWithFormat:@"kinelight.apptap.%@", NSUUID.UUID.UUIDString],
     @(kAudioAggregateDeviceMainSubDeviceKey): self.output,
     @(kAudioAggregateDeviceIsPrivateKey): @YES,
     @(kAudioAggregateDeviceIsStackedKey): @NO,
     @(kAudioAggregateDeviceTapAutoStartKey): @YES,
     @(kAudioAggregateDeviceSubDeviceListKey): @[ @{ @(kAudioSubDeviceUIDKey): self.output } ],
-    @(kAudioAggregateDeviceTapListKey): @[ @{ @(kAudioSubTapUIDKey): tapUID, @(kAudioSubTapDriftCompensationKey): @YES } ],
+    @(kAudioAggregateDeviceTapListKey): tapList,
   };
   AudioObjectID agg = kAudioObjectUnknown;
-  err = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)d, &agg);
+  OSStatus err = AudioHardwareCreateAggregateDevice((__bridge CFDictionaryRef)d, &agg);
   if (err != noErr || agg == kAudioObjectUnknown) { [self fail:[NSString stringWithFormat:@"device %d", (int)err]]; return; }
   _agg = agg;
   AudioDeviceIOProcID proc = NULL;
@@ -285,9 +366,9 @@ static OSStatus ioproc(AudioObjectID dev, const AudioTimeStamp *now, const Audio
   _proc = proc;
   err = AudioDeviceStart(agg, proc);
   if (err != noErr) { [self fail:[NSString stringWithFormat:@"start %d", (int)err]]; return; }
-  self.tapped = objs;
   self.status = @"playing";
-  self.startedAt = self.lastSound = CFAbsoluteTimeGetCurrent();
+  double now = CFAbsoluteTimeGetCurrent();
+  self.startedAt = now; for (Source *s in self.sources) s.lastSound = now;
 }
 
 - (void)stop {
@@ -295,31 +376,45 @@ static OSStatus ioproc(AudioObjectID dev, const AudioTimeStamp *now, const Audio
   _proc = NULL;
   if (_agg != kAudioObjectUnknown) AudioHardwareDestroyAggregateDevice(_agg);
   _agg = kAudioObjectUnknown;
-  if (_tap != kAudioObjectUnknown) AudioHardwareDestroyProcessTap(_tap);
-  _tap = kAudioObjectUnknown;
+  for (NSNumber *t in _taps) AudioHardwareDestroyProcessTap(t.unsignedIntValue);
+  [_taps removeAllObjects];
   if (_rt) { free(_rt); _rt = NULL; }
-  self.tapped = nil;
+  self.mixed = @[]; self.tappedObjs = @{};
 }
 
-/** Once a second: the app quit or restarted, a new helper of it started making sound, or the output went away. */
+/** What each source is doing: in the mix, waiting for its app, or in the mix but silent (permission). */
+- (NSDictionary *)sourceStatus:(NSArray *)procs {
+  NSMutableDictionary *st = [NSMutableDictionary dictionary];
+  double now = CFAbsoluteTimeGetCurrent();
+  for (Source *s in self.sources) {
+    NSString *bundle = [self bundleOf:s];
+    if (s.isSelf && !bundle.length) { st[s.sid] = @"no-self"; continue; }
+    if (![self.mixed containsObject:s.sid]) { st[s.sid] = @"waiting"; continue; }
+    BOOL sounding = NO; objectsFor(bundle, procs, &sounding);
+    st[s.sid] = (sounding && now - s.lastSound > 3 && now - self.startedAt > 3) ? @"silent" : @"tapped";
+  }
+  return st;
+}
+
+/** Once a second: an app opened, quit or restarted, or the output went away — the mix is rebuilt. */
 - (void)check:(NSArray *)procs {
   if (!self.on) { if (self.running) [self stop]; self.status = @"off"; return; }
-  BOOL sounding = NO;
-  NSArray *objs = objectsFor(self.bundle, procs, &sounding);
-  // Not running: try again (after an error, every 10 s).
-  if (!self.running) { if ([self.status isEqualToString:@"error"] && CFAbsoluteTimeGetCurrent() - self.failedAt < 10) return; [self start]; return; }
-  if (deviceForUID(self.output) != _outDev) { [self stop]; self.status = @"no-output"; return; }
-  if (!objs.count) { [self stop]; self.status = @"waiting"; return; }
-  if (![objs isEqualToArray:self.tapped]) { [self start]; return; }
-  double now = CFAbsoluteTimeGetCurrent();
-  // The app says it's playing but nothing arrives: almost always the System Audio Recording permission.
-  self.status = (sounding && now - self.lastSound > 3 && now - self.startedAt > 3) ? @"silent" : @"playing";
+  if (!self.running && [self.status isEqualToString:@"error"] && CFAbsoluteTimeGetCurrent() - self.failedAt < 10) return;
+  if (deviceForUID(self.output) == kAudioObjectUnknown) { if (self.running) [self stop]; self.status = @"no-output"; return; }
+  BOOL changed = !self.running || deviceForUID(self.output) != _outDev;
+  if (!changed) for (Source *s in self.sources) {
+    NSString *bundle = [self bundleOf:s];
+    NSArray *objs = bundle.length ? objectsFor(bundle, procs, NULL) : @[];
+    NSArray *was = self.tappedObjs[s.sid] ?: @[];
+    if (![objs isEqualToArray:was]) { changed = YES; break; }
+  }
+  if (changed) [self start];
 }
 @end
 
 // ---------------------------------------------------------------- The conversation with the bridge
 
-static NSMutableDictionary<NSString *, Route *> *routes;
+static NSMutableDictionary<NSString *, Feed *> *feeds;
 
 static void say(NSDictionary *msg) {
   NSData *d = [NSJSONSerialization dataWithJSONObject:msg options:0 error:nil];
@@ -327,52 +422,73 @@ static void say(NSDictionary *msg) {
   fwrite(d.bytes, 1, d.length, stdout); fputc('\n', stdout); fflush(stdout);
 }
 
-static void sendRoutes(void) {
+static NSDictionary *feedReport(void) {
+  NSArray *procs = audioProcesses();
   NSMutableDictionary *r = [NSMutableDictionary dictionary];
-  for (Route *x in routes.allValues) r[x.rid] = x.error ? @{ @"status": x.status ?: @"off", @"error": x.error } : @{ @"status": x.status ?: @"off" };
-  say(@{ @"type": @"routes", @"routes": r });
+  for (Feed *f in feeds.allValues) {
+    NSMutableDictionary *e = [@{ @"status": f.status ?: @"off", @"sources": [f sourceStatus:procs] } mutableCopy];
+    if (f.error) e[@"error"] = f.error;
+    r[f.fid] = e;
+  }
+  return r;
+}
+static NSString *lastReport = nil;
+static void sendFeeds(BOOL always) {
+  NSDictionary *r = feedReport();
+  NSString *k = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:r options:NSJSONWritingSortedKeys error:nil] encoding:NSUTF8StringEncoding];
+  if (!always && [k isEqualToString:lastReport]) return;
+  lastReport = k;
+  say(@{ @"type": @"feeds", @"feeds": r });
 }
 
-static void setRoutes(NSArray *list) {
+static NSString *str(id v) { return [v isKindOfClass:NSString.class] ? v : (v ? [NSString stringWithFormat:@"%@", v] : @""); }
+static float gainOf(id v) { return MAX(0.f, MIN(16.f, [v floatValue])); }
+
+static void setFeeds(NSArray *list) {
   NSMutableSet *keep = [NSMutableSet set];
   for (NSDictionary *w in list) {
     if (![w isKindOfClass:NSDictionary.class]) continue;
-    NSString *rid = [NSString stringWithFormat:@"%@", w[@"id"]];
-    NSString *bundle = [w[@"bundle"] isKindOfClass:NSString.class] ? w[@"bundle"] : @"";
-    NSString *output = [w[@"output"] isKindOfClass:NSString.class] ? w[@"output"] : @"";
+    NSString *fid = str(w[@"id"]), *output = str(w[@"output"]);
     int channel = MAX(0, [w[@"channel"] intValue]);
-    float gain = MAX(0.f, MIN(8.f, [w[@"gain"] floatValue]));
-    BOOL on = [w[@"on"] boolValue] && bundle.length && output.length;
-    [keep addObject:rid];
-    Route *r = routes[rid];
-    BOOL fresh = !r || ![r.bundle isEqualToString:bundle] || ![r.output isEqualToString:output] || r.channel != channel || r.on != on;
-    if (!r) { r = [Route new]; r.rid = rid; routes[rid] = r; }
-    [r setLevel:gain];
-    if (fresh) { r.bundle = bundle; r.output = output; r.channel = channel; r.on = on; [r start]; }
+    BOOL on = [w[@"on"] boolValue] && output.length;
+    NSMutableArray<Source *> *srcs = [NSMutableArray array];
+    for (NSDictionary *x in ([w[@"sources"] isKindOfClass:NSArray.class] ? w[@"sources"] : @[])) {
+      if (![x isKindOfClass:NSDictionary.class]) continue;
+      Source *s = [Source new]; s.sid = str(x[@"id"]); s.bundle = str(x[@"bundle"]); s.isSelf = [x[@"self"] boolValue];
+      s.mute = x[@"mute"] ? [x[@"mute"] boolValue] : YES; s.gain = gainOf(x[@"gain"]);
+      if (s.isSelf || s.bundle.length) [srcs addObject:s];
+    }
+    [keep addObject:fid];
+    Feed *f = feeds[fid];
+    NSString *(^shape)(NSArray<Source *> *) = ^NSString *(NSArray<Source *> *a) { NSMutableArray *k = [NSMutableArray array]; for (Source *s in a) [k addObject:[NSString stringWithFormat:@"%@|%@|%d|%d", s.sid, s.bundle, s.isSelf, s.mute]]; return [k componentsJoinedByString:@","]; };
+    BOOL fresh = !f || ![f.output isEqualToString:output] || f.channel != channel || f.on != on || ![shape(f.sources) isEqualToString:shape(srcs)];
+    if (!f) { f = [Feed new]; f.fid = fid; feeds[fid] = f; }
+    if (fresh) { f.output = output; f.channel = channel; f.on = on; f.sources = srcs; [f start]; }
+    else for (Source *s in srcs) [f setGain:s.gain forSource:s.sid];
   }
-  for (NSString *rid in routes.allKeys) if (![keep containsObject:rid]) { [routes[rid] stop]; [routes removeObjectForKey:rid]; }
-  sendRoutes();
+  for (NSString *fid in feeds.allKeys) if (![keep containsObject:fid]) { [feeds[fid] stop]; [feeds removeObjectForKey:fid]; }
+  sendFeeds(YES);
 }
 
 static void handle(NSData *line) {
   NSDictionary *m = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
   if (![m isKindOfClass:NSDictionary.class]) return;
   NSString *cmd = m[@"cmd"];
-  if ([cmd isEqualToString:@"list"]) say(@{ @"type": @"list", @"apps": appList(), @"outputs": outputList() });
-  else if ([cmd isEqualToString:@"set"] && [m[@"routes"] isKindOfClass:NSArray.class]) setRoutes(m[@"routes"]);
-  else if ([cmd isEqualToString:@"gain"]) { Route *r = routes[[NSString stringWithFormat:@"%@", m[@"id"]]]; [r setLevel:MAX(0.f, MIN(8.f, [m[@"gain"] floatValue]))]; }
+  if ([cmd isEqualToString:@"list"]) say(@{ @"type": @"list", @"apps": appList(), @"outputs": outputList(), @"self": selfBundle() });
+  else if ([cmd isEqualToString:@"set"] && [m[@"feeds"] isKindOfClass:NSArray.class]) setFeeds(m[@"feeds"]);
+  else if ([cmd isEqualToString:@"gain"]) [feeds[str(m[@"feed"])] setGain:gainOf(m[@"gain"]) forSource:str(m[@"source"])];
 }
 
-static void stopAll(void) { for (Route *r in routes.allValues) [r stop]; }
+static void stopAll(void) { for (Feed *f in feeds.allValues) [f stop]; }
 
 static void onSignal(int s) { (void)s; dispatch_async(dispatch_get_main_queue(), ^{ stopAll(); exit(0); }); }
 
 int main(void) {
   @autoreleasepool {
-    routes = [NSMutableDictionary dictionary];
+    feeds = [NSMutableDictionary dictionary];
     signal(SIGPIPE, SIG_IGN);
     signal(SIGTERM, onSignal); signal(SIGINT, onSignal);
-    say(@{ @"type": @"hello", @"version": @1 });
+    say(@{ @"type": @"hello", @"version": @2 });
     [NSThread detachNewThreadWithBlock:^{
       char *buf = NULL; size_t cap = 0; ssize_t n;
       while ((n = getline(&buf, &cap, stdin)) > 0) {
@@ -385,17 +501,15 @@ int main(void) {
     dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
     dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), 100 * NSEC_PER_MSEC, 10 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(timer, ^{
-      if (!routes.count) return;
+      if (!feeds.count) return;
       NSMutableDictionary *lv = [NSMutableDictionary dictionary];
       double now = CFAbsoluteTimeGetCurrent();
-      for (Route *r in routes.allValues) { float p = [r takePeak]; if (p > 0.0005f) r.lastSound = now; lv[r.rid] = @(p); }
+      for (Feed *f in feeds.allValues) lv[f.fid] = [f takePeaks:now];
       say(@{ @"type": @"levels", @"levels": lv });
       if (++ticks % 10 == 0) {
         NSArray *procs = audioProcesses();
-        NSDictionary *before = [NSDictionary dictionaryWithObjects:[routes.allValues valueForKey:@"status"] forKeys:[routes.allValues valueForKey:@"rid"]];
-        for (Route *r in routes.allValues) [r check:procs];
-        NSDictionary *after = [NSDictionary dictionaryWithObjects:[routes.allValues valueForKey:@"status"] forKeys:[routes.allValues valueForKey:@"rid"]];
-        if (![before isEqualToDictionary:after]) sendRoutes();
+        for (Feed *f in feeds.allValues) [f check:procs];
+        sendFeeds(NO);
       }
     });
     dispatch_resume(timer);
