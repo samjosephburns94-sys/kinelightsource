@@ -19,6 +19,7 @@ import { runCommand, type RemoteCommand } from './remoteLink';
 import { caps, fixtureRoles, hsvToRgb } from './roles';
 import { isFiring, sfxConfig } from './sfx';
 import { STROBE_HZ } from './engine';
+import { lightsOf, lookLayer, overParts, specLayer, type OverrideSpec } from './overrides';
 import type { Fixture, Role } from './types';
 
 /** Which lights a light control works on. */
@@ -34,6 +35,12 @@ export type MidiTarget =
   | { t: 'grandMaster' } | { t: 'tempo' } | { t: 'presetFade' }
   | { t: 'groupMaster'; id: number } | { t: 'groupFlash'; id: number; /** Seconds to come back down when it is let go (0 or none: at once). */ fade?: number } | { t: 'groupSelect'; id: number }
   | { t: 'look'; id: number } | { t: 'cue'; id: number }
+  // A look mixed over whatever is running: a fader sets how far in; a button puts it in and takes it out (`mode`
+  // 'hold': only while held). Taken out, the lights are what the show has again.
+  | { t: 'lookFader'; id: number; mode?: 'toggle' | 'hold' }
+  // Chosen parts (dimmer, colour, position, gobo, beam) of one or more groups / lights, set to chosen values, mixed over
+  // whatever is running the same way. `fade`: seconds a button takes to put it in and take it out.
+  | { t: 'override'; groups: number[]; fixtures?: number[]; spec: OverrideSpec; mode?: 'toggle' | 'hold'; fade?: number }
   | { t: 'light'; to: LightScope; attr: LightAttr; /** On a button, a dimmer is a flash: seconds to come back down when it is let go. */ fade?: number }
   // Flash and strobe buttons for any lights (a group's are groupFlash / groupStrobe): `fade` seconds to come back down; `rate` flashes a second.
   | { t: 'lightFlash'; to: LightScope; fade?: number } | { t: 'lightStrobe'; to: LightScope; rate?: number } | { t: 'groupStrobe'; id: number; rate?: number }
@@ -56,7 +63,7 @@ type LegacyAction = 'go' | 'back' | 'blackout' | 'tap' | 'master' | `group:${num
 export type MidiMap = { key: string; target?: MidiTarget; action?: LegacyAction; label: string };
 
 /** The kinds of thing to control, in the order of the first drop-down. `pick` says what has to be chosen next. */
-export const midiKinds: { t: MidiKind; label: string; section: string; fader?: boolean; pick?: 'group' | 'slot' | 'look' | 'cue' | 'effect' | 'pyro' | 'sfx' | 'light' | 'lights' | 'busk' | 'buskLayer' | 'house' | 'houseZone' | 'panel' }[] = [
+export const midiKinds: { t: MidiKind; label: string; section: string; fader?: boolean; pick?: 'override' | 'group' | 'slot' | 'look' | 'cue' | 'effect' | 'pyro' | 'sfx' | 'light' | 'lights' | 'busk' | 'buskLayer' | 'house' | 'houseZone' | 'panel' }[] = [
   { t: 'grandMaster', label: 'Grand master', section: 'Faders', fader: true },
   { t: 'groupMaster', label: 'Group fader', section: 'Faders', fader: true, pick: 'group' },
   { t: 'groupSlot', label: 'Group fader by position (1st, 2nd… group)', section: 'Faders', fader: true, pick: 'slot' },
@@ -64,6 +71,7 @@ export const midiKinds: { t: MidiKind; label: string; section: string; fader?: b
   { t: 'tempo', label: 'Tempo (60–180 BPM)', section: 'Faders', fader: true },
   { t: 'presetFade', label: 'Preset fade time (0–10 s)', section: 'Faders', fader: true },
   { t: 'light', label: 'Light — dimmer, colour, position, beam…', section: 'Lights', fader: true, pick: 'light' },
+  { t: 'override', label: 'Take over lights — chosen parts of one or more groups (colour, zoom…)', section: 'Lights', fader: true, pick: 'override' },
   { t: 'groupSelect', label: 'Select a group', section: 'Lights', pick: 'group' },
   { t: 'groupFlash', label: 'Flash a group (while held)', section: 'Lights', pick: 'group' },
   { t: 'groupStrobe', label: 'Strobe a group (while held)', section: 'Lights', pick: 'group' },
@@ -79,6 +87,7 @@ export const midiKinds: { t: MidiKind; label: string; section: string; fader?: b
   { t: 'recordLook', label: 'Record a look', section: 'Show' },
   { t: 'cue', label: 'Go to a cue', section: 'Show', pick: 'cue' },
   { t: 'look', label: 'Fire a look', section: 'Show', pick: 'look' },
+  { t: 'lookFader', label: 'Look on a fader — mixed over what’s running, back when it’s down', section: 'Show', fader: true, pick: 'look' },
   { t: 'blackout', label: 'Blackout on / off', section: 'Show' },
   { t: 'tap', label: 'Tap tempo', section: 'Show' },
   { t: 'showPause', label: 'Pause / carry on the show (everything holds)', section: 'Show' },
@@ -148,6 +157,12 @@ export function targetLabel(L: Kinelight, x: MidiTarget): string {
     }
     case 'groupSelect': return `Select ${name(L.show.groups, x.id)}`;
     case 'look': return `Look · ${name(L.show.looks, x.id)}`;
+    case 'lookFader': return `${name(L.show.looks, x.id)} over the show${x.mode === 'hold' ? ' · while held' : ''}`;
+    case 'override': {
+      const who = [...x.groups.map((id) => name(L.show.groups, id)), ...(x.fixtures || []).map((id) => name(L.show.fixtures, id))].join(' + ') || 'no lights';
+      const what = x.spec.parts.map((p) => overParts.find((o) => o.part === p)?.label.replace(/ \(.*\)$/, '')).join(', ') || 'nothing';
+      return `${who} · ${what}${x.mode === 'hold' ? ' · while held' : ''}`;
+    }
     case 'cue': { const c = L.cues.list.find((q) => q.id === x.id); return c ? `Go to cue ${c.number}${c.name ? ' · ' + c.name : ''}` : 'Go to a missing cue'; }
     case 'fxSpeed': case 'fxSize': { const e = L.effects.find((f) => f.id === x.id); return `${x.t === 'fxSpeed' ? 'Speed' : 'Size'} · ${x.id === 0 ? 'all effects' : e ? `${e.type} effect` : 'missing effect'}`; }
     case 'pyroDevice': return `Arm / safe · ${name(L.show.fixtures, x.id)}`;
@@ -171,6 +186,12 @@ const load = (): MidiMap[] => { try { return JSON.parse(localStorage.getItem(KEY
 class MidiStore {
   supported = typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
   enabled = false; devices: string[] = []; maps: MidiMap[] = []; learning: MidiTarget | null = null; last = ''; error = '';
+  /**
+   * Learning where what gets mapped depends on what is touched (Map MIDI on the Looks page): a fader or dial gets
+   * `fader`'s target, a button `button`'s. `done` hears about the mapping made.
+   */
+  learnAny: { fader: MidiTarget; button: MidiTarget; done?: (m: MidiMap, fader: boolean) => void } | null = null;
+  learnBoth(l: MidiStore['learnAny']) { this.learnAny = l; this.learning = null; this.emit(); }
   /** Latest value of each mapped control (0..1), for the meters next to each mapping. */
   values = new Map<string, number>();
   /** Bumped on every change, for useSyncExternalStore. */
@@ -181,6 +202,8 @@ class MidiStore {
   enable: () => Promise<void> = async () => {};
   learn(target: MidiTarget | null) { this.learning = target; this.emit(); }
   remove(key: string) { this.maps = this.maps.filter((m) => m.key !== key); save(); this.emit(); }
+  /** Change what a learned control does (it stays on the same control). */
+  retarget(key: string, target: MidiTarget) { this.maps = this.maps.map((m) => (m.key === key ? { key: m.key, label: m.label, target } : m)); save(); this.emit(); }
 }
 export const midi = new MidiStore();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(midi.maps)); localStorage.setItem(KEY + '-on', midi.enabled ? '1' : '0'); } catch { /* ignore */ } }
@@ -222,6 +245,7 @@ function levelOf(L: Kinelight, x: MidiTarget): number | null {
     case 'trackAmount': return L.show.tracking?.lightAmount ?? null;
     case 'buskMaster': { const m = masterFaders[x.id]; return m ? masterValue(L.busk.masters, m.key)[0] : null; }
     case 'buskFader': return L.engine.buskLevel;
+    case 'lookFader': case 'override': return L.engine.overrideTarget(overrideKey(x));
     default: return null;
   }
 }
@@ -248,9 +272,22 @@ export function hwFader(L: Kinelight, key: string, x: MidiTarget, value: number)
   perform(L, x, value, null);
 }
 
+/** The engine's name for the layer a look-on-a-fader or take-over control makes. */
+export const overrideKey = (x: Extract<MidiTarget, { t: 'lookFader' | 'override' }>) => (x.t === 'lookFader' ? `look:${x.id}` : `over:${JSON.stringify([x.groups, x.fixtures || [], x.spec])}`);
+
 export function perform(L: Kinelight, x: MidiTarget, value: number, edge: 'press' | 'release' | null) {
   const press = edge === 'press';
   switch (x.t) {
+    case 'lookFader': case 'override': {
+      const look = x.t === 'lookFader' ? L.show.looks.find((l) => l.id === x.id) : null;
+      if (x.t === 'lookFader' && !look) return;
+      const layer = look ? lookLayer(look) : x.t === 'override' ? specLayer(L.show, lightsOf(L.show, x.groups, x.fixtures), x.spec) : null;
+      const key = overrideKey(x), secs = look ? look.fade || 0 : x.t === 'override' ? x.fade ?? 0.5 : 0;
+      if (!edge) { L.engine.override(key, layer, value, 0); return; }
+      if (x.mode === 'hold') L.engine.override(key, layer, press ? 1 : 0, secs);
+      else if (press) L.engine.override(key, layer, L.engine.overrideTarget(key) > 0 ? 0 : 1, secs);
+      return;
+    }
     case 'grandMaster': L.setShow((s) => ({ ...s, grandMaster: value })); return;
     case 'groupMaster': L.setShow((s) => ({ ...s, groups: s.groups.map((g) => (g.id === x.id ? { ...g, master: value } : g)) })); return;
     case 'groupSlot': L.setShow((s) => ({ ...s, groups: s.groups.map((g, i) => (i === x.id - 1 ? { ...g, master: value } : g)) })); return;
@@ -338,6 +375,12 @@ export function useMidi(ref: React.MutableRefObject<Kinelight>) {
       if (kind !== 0x90 && kind !== 0x80 && kind !== 0xb0) return;
       const isCc = kind === 0xb0, key = `${isCc ? 'cc' : 'note'}:${ch}:${num}`;
       midi.last = `${isCc ? 'CC' : 'Note'} ${num} · ch ${ch} · ${kind === 0x80 ? 'off' : val}`;
+      if (midi.learnAny) {
+        const any = midi.learnAny, target = isCc ? any.fader : any.button;
+        const made: MidiMap = { key, target, label: `${isCc ? 'CC' : 'Note'} ${num} (ch ${ch})` };
+        midi.maps = [...midi.maps.filter((m) => m.key !== key && !sameTarget(m.target, any.fader) && !sameTarget(m.target, any.button)), made];
+        midi.learnAny = null; save(); midi.emit(); any.done?.(made, isCc); return;
+      }
       if (midi.learning) {
         const target = midi.learning;
         // One control does one thing: learning replaces whatever this control did before, and whatever control did this.

@@ -1,5 +1,6 @@
 'use client';
-import { Eraser, FolderOpen, Gamepad2, Hand, MousePointerClick, RotateCcw, Save, X } from 'lucide-react';
+import { Camera, Eraser, FolderOpen, Gamepad2, Hand, MousePointerClick, Pencil, RotateCcw, Save, X } from 'lucide-react';
+import { beamKeys, lightsOf, overParts, specLayer, takeFromStage, type OverPart, type OverrideSpec } from './overrides';
 import { masterFaders } from './busk';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { apc, apcFrame, apcInput, apcPages, defaultLayout, FADER0, movePad, padNote, padOverride, padRgb, pageItem, SCENE0, SHIFT, TRACK0, type ApcLayout } from './apc';
@@ -24,6 +25,10 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
   const [fade, setFade] = useState<number>(v?.fade || 0);
   // A strobe's speed: flashes a second.
   const [rate, setRate] = useState<number>(v?.rate || STROBE_HZ);
+  // A look over the show / taking over lights, on a button: on and off with each press, or only while held.
+  const [mode, setMode] = useState<'toggle' | 'hold'>((v as { mode?: 'toggle' | 'hold' } | null)?.mode || 'toggle');
+  const ov = v?.t === 'override' ? v : null;
+  const [over, setOver] = useState<{ groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }>({ groups: ov?.groups || [], fixtures: ov?.fixtures || [], spec: ov?.spec || { parts: ['colour'], colour: '#ff0000' }, fade: ov?.fade ?? 0.5 });
   const k = midiKinds.find((x) => x.t === kind) || midiKinds[0];
   const sfx = L.show.fixtures.filter((f) => f.kind === 'sfx' || !!f.sfx);
   const options: Record<string, [number, string][]> = {
@@ -42,7 +47,7 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
   };
   // 'light': some lights and a part of them (a fader's job). 'lights': just some lights (a flash or strobe button).
   const scoped = k.pick === 'light' || k.pick === 'lights';
-  const opts = k.pick && !scoped ? options[k.pick] : [];
+  const opts = k.pick && !scoped && k.pick !== 'override' ? options[k.pick] : [];
   const id = opts.some((o) => o[0] === pick) ? (pick as number) : opts[0]?.[0];
   const lights = L.show.fixtures.filter((f) => f.kind !== 'sfx');
   const inScope = scopeFixtures(L, scope);
@@ -53,7 +58,9 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
   const isFlash = kind === 'groupFlash' || kind === 'lightFlash' || (k.pick === 'light' && at === 'intensity');
   const isStrobe = kind === 'groupStrobe' || kind === 'lightStrobe';
   const extra = isStrobe ? { rate } : isFlash && fade > 0 ? { fade } : {};
-  const target: MidiTarget | null = k.pick === 'light' ? (at ? { t: 'light', to: scope, attr: at, ...extra } : null)
+  const target: MidiTarget | null = k.pick === 'override' ? (over.groups.length || over.fixtures.length ? { t: 'override', groups: over.groups, ...(over.fixtures.length ? { fixtures: over.fixtures } : {}), spec: over.spec, ...(mode === 'hold' ? { mode } : {}), fade: over.fade } : null)
+    : kind === 'lookFader' ? (id == null ? null : { t: 'lookFader', id, ...(mode === 'hold' ? { mode } : {}) })
+    : k.pick === 'light' ? (at ? { t: 'light', to: scope, attr: at, ...extra } : null)
     : k.pick === 'lights' ? ({ t: kind, to: scope, ...extra } as MidiTarget)
     : k.pick ? (id == null ? null : ({ t: kind, id, ...extra } as MidiTarget)) : ({ t: kind } as MidiTarget);
   const key = JSON.stringify(target);
@@ -79,14 +86,18 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
           {attrs.length ? attrs.map((a) => <option key={a.attr} value={a.attr}>{a.label}</option>) : <option>Nothing to control</option>}
         </select>
       </label>}
-    </> : k.pick ? <label><span>{{ group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', light: '', lights: '' }[k.pick]}</span>
+    </> : k.pick === 'override' ? <OverrideEditor value={over} onChange={setOver} /> : k.pick ? <label><span>{{ override: '', group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', light: '', lights: '' }[k.pick]}</span>
       <select value={id ?? ''} onChange={(e) => setPick(Number(e.target.value))} disabled={!opts.length}>
-        {opts.length ? opts.map(([val, n]) => <option key={val} value={val}>{n}</option>) : <option>{{ group: 'No groups yet', slot: '', look: 'No looks yet', cue: 'No cues yet', effect: 'No effects', pyro: 'No pyro patched', busk: '', buskLayer: '', sfx: 'No special effects patched', house: 'No house presets yet', houseZone: 'No house zones yet', panel: '', light: '', lights: '' }[k.pick]}</option>}
+        {opts.length ? opts.map(([val, n]) => <option key={val} value={val}>{n}</option>) : <option>{{ override: '', group: 'No groups yet', slot: '', look: 'No looks yet', cue: 'No cues yet', effect: 'No effects', pyro: 'No pyro patched', busk: '', buskLayer: '', sfx: 'No special effects patched', house: 'No house presets yet', houseZone: 'No house zones yet', panel: '', light: '', lights: '' }[k.pick]}</option>}
       </select>
     </label> : null}
     {isFlash && (kind !== 'light' || buttonsOnly !== false) && <label className="midi-fade" title="A flash takes the lights to 100% while the button is held. When you let go they come back to the level the cue or the programmer has — at once (0), or fading down over this many seconds">
       <span>{kind !== 'light' || buttonsOnly ? 'Fade out' : 'Fade out (on a button)'}</span>
       <input type="number" min={0} max={30} step={0.1} value={fade} onChange={(e) => setFade(Math.max(0, Math.min(30, Number(e.target.value) || 0)))} aria-label="Flash fade out, in seconds" /><em>s</em>
+    </label>}
+    {(kind === 'lookFader' || kind === 'override') && <label className="midi-fade" title="On a fader or dial, how far it's up is how far it's in. On a button: each press puts it in or takes it out — or only while the button is held">
+      <span>On a button</span>
+      <select value={mode} onChange={(e) => setMode(e.target.value as 'toggle' | 'hold')}><option value="toggle">Press on, press off</option><option value="hold">Only while held</option></select>
     </label>}
     {isStrobe && <label className="midi-fade" title={`While the button is held the lights flash between 100% and dark, all together, this many times a second (${STROBE_MIN_HZ} to ${STROBE_MAX_HZ}). Let go and they are back on the level the cue or the programmer has`}>
       <span>Speed</span>
@@ -110,6 +121,9 @@ export function MidiMapper() {
   };
   const name = (m: MidiMap) => (m.target ? targetLabel(L, m.target) : legacyLabel(m));
   const sorted = [...midi.maps].sort((a, b) => name(a).localeCompare(name(b)));
+  // Editing what a learned control does (it stays on the same control).
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState<MidiTarget | null>(null);
   return (
     <div className="midi-mapper">
       <h3 className="midi-sub">Any other controller</h3>
@@ -129,8 +143,13 @@ export function MidiMapper() {
             <span title={n}>{n}</span>
             {fader ? <i className="midi-meter" aria-hidden><b style={{ width: `${Math.round((v ?? 0) * 100)}%` }} /></i> : <i className={'midi-dot' + (v ? ' on' : '')} aria-hidden />}
             <em>{relearn ? 'Move a control…' : m.label}</em>
+            {m.target && <Button size="sm" variant="outline" onClick={() => { setEditing(editing === m.key ? null : m.key); setDraft(m.target!); }}><Pencil size={12} />Edit</Button>}
             {m.target && <Button size="sm" variant="outline" onClick={() => midi.learn(relearn ? null : m.target!)}>{relearn ? 'Cancel' : 'Re-learn'}</Button>}
             <button className="icon-btn" aria-label={`Remove ${n}`} onClick={() => midi.remove(m.key)}><X size={13} /></button>
+            {editing === m.key && m.target && <div className="midi-edit">
+              <TargetPicker key={m.key} value={m.target} onChange={setDraft} />
+              <div className="button-row"><Button size="sm" disabled={!draft} onClick={() => { if (draft) midi.retarget(m.key, draft); setEditing(null); L.notify(`${m.label} now: ${draft ? targetLabel(L, draft) : ''}`); }}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button></div>
+            </div>}
           </div>;
         }) : <p className="muted-note">Nothing learned yet.</p>}
       </div>
@@ -286,4 +305,93 @@ function ApcEditor({ spot, close, onChanged }: { spot: Spot; close: () => void; 
       {spot.at === 'fader' && <p className="muted-note">This is fader CC {FADER0 + spot.i}.</p>}
     </div>
   );
+}
+
+/**
+ * Take over lights: which lights (any number of groups, and the selected lights), which parts of them, and what to
+ * set those parts to. Only the parts ticked are taken; everything else stays as the show has it.
+ */
+export function OverrideEditor({ value, onChange }: { value: { groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }; onChange: (v: { groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }) => void }) {
+  const L = useLumen();
+  const { groups, fixtures, spec } = value;
+  const set = (patch: Partial<OverrideSpec>) => onChange({ ...value, spec: { ...spec, ...patch } });
+  const lights = lightsOf(L.show, groups, fixtures);
+  const has = (p: OverPart) => spec.parts.includes(p);
+  const togglePart = (p: OverPart) => set({ parts: has(p) ? spec.parts.filter((x) => x !== p) : [...spec.parts, p], taken: undefined });
+  const pct = (x?: number) => Math.round((x ?? 0) * 100);
+  const [trying, setTrying] = useState(false);
+  const key = 'over:editor';
+  useEffect(() => { if (trying) L.engine.override(key, specLayer(L.show, lights, spec), 1, 0.3); }); // follows each change while trying
+  useEffect(() => () => L.engine.override(key, null, 0, 0.3), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const slider = (label: string, k: 'dimmer' | 'pan' | 'tilt' | (typeof beamKeys)[number], optional = false) => {
+    const on = spec[k] != null;
+    return <label className="ov-slider" key={k}>
+      {optional ? <input type="checkbox" checked={on} onChange={(e) => set({ [k]: e.target.checked ? 0.5 : undefined, taken: undefined })} /> : null}
+      <span>{label}</span>
+      <input type="range" min={0} max={1} step={0.01} value={spec[k] ?? (k === 'dimmer' ? 1 : 0.5)} disabled={optional && !on} onChange={(e) => set({ [k]: Number(e.target.value), taken: undefined })} />
+      <em>{on || !optional ? `${pct(spec[k] ?? (k === 'dimmer' ? 1 : 0.5))}%` : '—'}</em>
+    </label>;
+  };
+  return <div className="ov-editor">
+    <div className="ov-row"><span className="ov-h">Lights</span>
+      <div className="ov-chips">
+        {L.show.groups.map((g) => <button key={g.id} type="button" className={'ov-chip' + (groups.includes(g.id) ? ' on' : '')} style={{ '--g': g.color } as React.CSSProperties} onClick={() => onChange({ ...value, groups: groups.includes(g.id) ? groups.filter((x) => x !== g.id) : [...groups, g.id], spec: { ...spec, taken: undefined } })}>{g.name}</button>)}
+        <button type="button" className={'ov-chip sel' + (fixtures.length ? ' on' : '')} title="Add the lights selected now (click again to take them off)" onClick={() => onChange({ ...value, fixtures: fixtures.length ? [] : L.selectedFixtures.map((f) => f.id), spec: { ...spec, taken: undefined } })}>{fixtures.length ? `${fixtures.length} chosen lights ✕` : '+ Selected lights'}</button>
+      </div>
+    </div>
+    <p className="ov-note">{lights.length ? `${lights.length} light${lights.length === 1 ? '' : 's'}` : 'Pick one or more groups (they add together)'}</p>
+    <div className="ov-row"><span className="ov-h">Take over</span>
+      <div className="ov-chips">{overParts.map((o) => <button key={o.part} type="button" className={'ov-chip part' + (has(o.part) ? ' on' : '')} onClick={() => togglePart(o.part)}>{has(o.part) ? '✓ ' : ''}{o.label}</button>)}</div>
+    </div>
+    {spec.taken ? <p className="ov-note">Set to exactly how {Object.keys(spec.taken).length} lights were when taken. <button type="button" className="link-btn" onClick={() => set({ taken: undefined })}>Use the values below instead</button></p> : <div className="ov-values">
+      {has('dimmer') && slider('Dimmer', 'dimmer')}
+      {has('colour') && <label className="ov-slider"><span>Colour</span><input type="color" value={spec.colour || '#ffffff'} onChange={(e) => set({ colour: e.target.value, taken: undefined })} /></label>}
+      {has('position') && <>{slider('Pan', 'pan', true)}{slider('Tilt', 'tilt', true)}</>}
+      {has('beam') && beamKeys.map((b) => slider(b[0].toUpperCase() + b.slice(1), b, true))}
+      {has('gobo') && <p className="ov-note">Gobos: set them on the lights, then Take.</p>}
+    </div>}
+    <div className="ov-row ov-actions">
+      <Button size="sm" variant="outline" disabled={!lights.length || !spec.parts.length} onClick={() => { set({ taken: takeFromStage(lights, spec.parts, L.engine.current()) }); L.notify('Taken from the lights as they are now'); }} title="Use exactly what these lights have now, for the parts ticked"><Camera size={13} />Take from the lights now</Button>
+      <Button size="sm" variant={trying ? 'default' : 'outline'} disabled={!lights.length || !spec.parts.length} onClick={() => { if (trying) L.engine.override(key, null, 0, 0.3); setTrying(!trying); }} title="Put it over the show now to see it (click again to take it off)">{trying ? 'Trying — click to stop' : 'Try it'}</Button>
+      <label className="midi-fade" title="How long a button takes to put it in and take it out"><span>Button fade</span><input type="number" min={0} max={30} step={0.1} value={value.fade} onChange={(e) => onChange({ ...value, fade: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} /><em>s</em></label>
+    </div>
+  </div>;
+}
+
+/**
+ * Map a look to whatever is touched on a MIDI controller: a fader or dial mixes the look over what's running; a button
+ * fires it, puts it on and off, or holds it while pressed.
+ */
+export function MapLookMidi({ lookId, onClose }: { lookId: number; onClose: () => void }) {
+  const L = useLumen();
+  useSyncExternalStore(midi.subscribe, () => midi.version, () => 0);
+  const look = L.show.looks.find((l) => l.id === lookId);
+  const [btn, setBtn] = useState<'fire' | 'toggle' | 'hold'>('fire');
+  const [made, setMade] = useState<string | null>(null);
+  useEffect(() => {
+    if (made) return;
+    const button: MidiTarget = btn === 'fire' ? { t: 'look', id: lookId } : { t: 'lookFader', id: lookId, ...(btn === 'hold' ? { mode: 'hold' as const } : {}) };
+    midi.learnBoth({ fader: { t: 'lookFader', id: lookId }, button, done: (m, fader) => {
+      setMade(`${m.label} — ${fader ? 'push it up to mix the look over what’s running; down, and the lights are back to what they were' : btn === 'fire' ? 'press it to fire the look' : btn === 'hold' ? 'the look is over the show while it’s held' : 'press it to put the look over the show, again to take it off'}`);
+      setTimeout(onClose, 2200);
+    } });
+    return () => { if (midi.learnAny) midi.learnBoth(null); };
+  }, [btn, made, lookId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
+  return <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal map-midi" role="dialog" aria-label="Map MIDI" onClick={(e) => e.stopPropagation()}>
+      <button className="icon-btn map-midi-x" onClick={onClose} aria-label="Close"><X size={15} /></button>
+      <Gamepad2 size={28} />
+      <h3>{look?.name || 'Look'}</h3>
+      {!midi.enabled ? <><p>MIDI isn’t on yet.</p><Button onClick={() => void midi.enable()}>Connect MIDI</Button>{midi.error && <p className="muted-note">{midi.error}</p>}</>
+        : made ? <p className="map-midi-done">Mapped to {made}</p>
+        : <><p className="map-midi-big">Move a fader, tap a button or turn a dial</p>
+          <p className="muted-note">{midi.devices.length ? `Listening on ${midi.devices.join(', ')}` : 'No MIDI controller plugged in'}</p>
+          <div className="map-midi-btn" role="radiogroup" aria-label="If it's a button">
+            <span>If it’s a button:</span>
+            {([['fire', 'Fire the look'], ['toggle', 'On / off over the show'], ['hold', 'Only while held']] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={btn === k} className={btn === k ? 'on' : ''} onClick={() => setBtn(k)}>{l}</button>)}
+          </div>
+          <p className="muted-note">A fader or dial always mixes the look over what’s running — down, and the lights are back to what they were.</p></>}
+    </div>
+  </div>;
 }

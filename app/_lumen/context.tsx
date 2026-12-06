@@ -4,7 +4,7 @@ import type { AudioSettings } from './audio';
 import type { Engine } from './engine';
 import type { BridgeStatus, Effect, Fixture, NetworkForm, Profile, Programmer, ShowState, Tempo, Cue, BuskMasters } from './types';
 
-export type ViewKey = 'start' | 'control' | 'busk' | 'cues' | 'cuelist' | 'media' | 'videomap' | 'stage' | 'patch' | 'inuse' | 'library' | 'groups' | 'looks' | 'sfx' | 'house' | 'tracking' | 'network' | 'monitor' | 'disk' | 'settings' | 'account';
+export type ViewKey = 'start' | 'control' | 'busk' | 'cues' | 'cuelist' | 'media' | 'videomap' | 'stage' | 'patch' | 'inuse' | 'library' | 'groups' | 'looks' | 'sfx' | 'house' | 'tracking' | 'network' | 'monitor' | 'disk' | 'settings' | 'account' | 'midi';
 
 export type Kinelight = {
   show: ShowState;

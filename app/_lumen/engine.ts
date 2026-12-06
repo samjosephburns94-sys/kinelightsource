@@ -87,6 +87,9 @@ export const STROBE_HZ = 10, STROBE_MIN_HZ = 1, STROBE_MAX_HZ = 12;
 /** The longest a strobe's flash stays lit (ms): slow strobes are short flashes with dark between them, not half-and-half. */
 const STROBE_LIT_MS = 75;
 
+/** An override layer: for each light, its channel → value; and the level of a light with no dimmer channel. */
+export type OverrideLayer = { ch: Map<number, Map<number, number>>; vdim: Map<number, number> };
+
 export class Engine {
   show!: ShowState;
   prog: Programmer = { levels: {}, vdim: {} };
@@ -214,6 +217,25 @@ export class Engine {
    * fade out as they are instead of chasing on while they fade. Let go as soon as the effects are changed.
    */
   fxHeld: Map<number, number> | null = null;
+
+  /**
+   * Override layers (a look on a MIDI fader, or chosen channels of some lights on a button): mixed over whatever is
+   * running, `amount` of the way (0 = not there, 1 = fully theirs). Masters, flashes and blackout still apply on top.
+   * Taken away, the lights are exactly what the show has for them again — nothing is written into the programmer.
+   */
+  private layers = new Map<string, OverrideLayer & { amount: number; target: number; secs: number }>();
+  /** Put a layer in (or change how far in it is): `target` 0…1, reached over `secs` (0 = at once). */
+  override(key: string, layer: OverrideLayer | null, target: number, secs = 0) {
+    const t = Math.max(0, Math.min(1, target));
+    const was = this.layers.get(key);
+    if (!was && (!layer || t <= 0)) return;
+    const data = layer || was!;
+    this.layers.set(key, { ch: data.ch, vdim: data.vdim, amount: was?.amount ?? 0, target: t, secs: Math.max(0, secs) });
+  }
+  /** How far in a layer is going (its target), 0 when it isn't there. */
+  overrideTarget(key: string) { return this.layers.get(key)?.target ?? 0; }
+  /** Every layer out at once (Panic). */
+  overrideClear() { this.layers.clear(); }
   private fxWeight = new Map<number, { w: number; rate: number; target: number }>();
   private fxLeaving: Effect[] = [];
   private fxSeen: Effect[] | null = null;
@@ -615,6 +637,11 @@ export class Engine {
       const period = 1000 / st.hz, lit = now % period < Math.min(period / 2, STROBE_LIT_MS);
       for (const id of st.ids) { if (lit) flashUp(id, 1); else strobeDark.add(id); }
     }
+    for (const [k, o] of this.layers) {
+      if (o.amount !== o.target) { const st = o.secs > 0 ? dt / o.secs : 1; o.amount = o.target > o.amount ? Math.min(o.target, o.amount + st) : Math.max(o.target, o.amount - st); }
+      if (o.amount <= 0 && o.target <= 0) this.layers.delete(k);
+    }
+    const layerList = [...this.layers.values()].filter((o) => o.amount > 0);
     this.output.clear();
     for (const f of show.fixtures) {
       if (f.kind === 'sfx') { this.output.set(f.id, this.sfxValues(f, prog)); continue; }
@@ -637,6 +664,23 @@ export class Engine {
       if (vmap && vAmt > 0) {
         for (const [i, val] of vmap.ch) if (i < v.length) v[i] = Math.round(v[i] + (val - v[i]) * vAmt);
         if (show.videoMap?.brightness) mult *= 1 - vAmt + vAmt * vmap.lum;
+      }
+      // Override layers: their channels mixed over what's running.
+      if (layerList.length) for (const o of layerList) {
+        const m = o.ch.get(f.id), vd = o.vdim.get(f.id); if (!m && vd == null) continue;
+        const a = o.amount;
+        if (!c.intensity.length && !folded) {
+          // No dimmer channel: mix the colours as they come out (colour × virtual dimmer).
+          const cur = vdimOf(f, prog), cols = Object.values(c.color).flat();
+          for (const i of cols) { const now = v[i] * cur, want = (m?.get(i) ?? v[i]) * (vd ?? cur); v[i] = Math.round(now + (want - now) * a); }
+          folded = true;
+          if (m) for (const [i, val] of m) if (!cols.includes(i) && i < v.length) v[i] = Math.round(v[i] + (val - v[i]) * a);
+          if (vd != null) mult += (1 - mult) * a;
+          continue;
+        }
+        if (m) for (const [i, val] of m) if (i < v.length) v[i] = Math.round(v[i] + (val - v[i]) * a);
+        // A layer with the dimmer takes the light over from its effects too.
+        if (m && c.intensity.some((i) => m.has(i))) mult += (1 - mult) * a;
       }
       const raw = this.follow.get(f.id);
       const tgt = raw ? this.aimFor(f.id, raw, now, show.tracking?.lightSmooth ?? 0.3, show.tracking?.lightLead ?? 0.15) : null;

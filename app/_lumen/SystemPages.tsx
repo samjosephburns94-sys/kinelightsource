@@ -6,7 +6,7 @@ import AudioSettingsCard from './AudioSettings';
 import { defaultFadeKinds, fadeKindInfo, fadeKindsOf, type FadeKind, type FadeKinds } from './fadeKinds';
 import SpotifySettings from './SpotifySettings';
 import OutputSetup from './OutputSetup';
-import { MidiOscCard, PhoneRemoteCard } from './RemoteSettings';
+import { PhoneRemoteCard } from './RemoteSettings';
 import OutputsCard from './OutputsCard';
 import { accents, look } from './look';
 import { useSyncExternalStore as useLookStore } from 'react';
@@ -128,7 +128,7 @@ export function SettingsPage() {
 
       <Locked feature="phone_remote" inline><PhoneRemoteCard /></Locked>
 
-      <MidiOscCard />
+      <section className="settings-card"><div className="settings-section"><h2>MIDI, Stream Deck & OSC</h2><p>Controllers have their own page now: the controller picture, what every control does, and editing them.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('midi')}>Open MIDI & controllers</Button></div></div></section>
 
       <FadeKindsCard />
 
