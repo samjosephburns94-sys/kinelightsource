@@ -19,7 +19,7 @@ import { runCommand, type RemoteCommand } from './remoteLink';
 import { caps, fixtureRoles, hsvToRgb } from './roles';
 import { isFiring, sfxConfig } from './sfx';
 import { STROBE_HZ } from './engine';
-import { lightsOf, lookLayer, overParts, specLayer, type OverrideSpec } from './overrides';
+import { lightsOf, lookLayer, overParts, specChannelCount, specLayer, type OverrideSpec } from './overrides';
 import type { Fixture, Role } from './types';
 
 /** Which lights a light control works on. */
@@ -71,7 +71,7 @@ export const midiKinds: { t: MidiKind; label: string; section: string; fader?: b
   { t: 'tempo', label: 'Tempo (60–180 BPM)', section: 'Faders', fader: true },
   { t: 'presetFade', label: 'Preset fade time (0–10 s)', section: 'Faders', fader: true },
   { t: 'light', label: 'Light — dimmer, colour, position, beam…', section: 'Lights', fader: true, pick: 'light' },
-  { t: 'override', label: 'Take over lights — chosen parts of one or more groups (colour, zoom…)', section: 'Lights', fader: true, pick: 'override' },
+  { t: 'override', label: 'Take over lights — chosen channels of one or more groups (colour, position, zoom, framing…)', section: 'Lights', fader: true, pick: 'override' },
   { t: 'groupSelect', label: 'Select a group', section: 'Lights', pick: 'group' },
   { t: 'groupFlash', label: 'Flash a group (while held)', section: 'Lights', pick: 'group' },
   { t: 'groupStrobe', label: 'Strobe a group (while held)', section: 'Lights', pick: 'group' },
@@ -160,7 +160,8 @@ export function targetLabel(L: Kinelight, x: MidiTarget): string {
     case 'lookFader': return `${name(L.show.looks, x.id)} over the show${x.mode === 'hold' ? ' · while held' : ''}`;
     case 'override': {
       const who = [...x.groups.map((id) => name(L.show.groups, id)), ...(x.fixtures || []).map((id) => name(L.show.fixtures, id))].join(' + ') || 'no lights';
-      const what = x.spec.parts.map((p) => overParts.find((o) => o.part === p)?.label.replace(/ \(.*\)$/, '')).join(', ') || 'nothing';
+      const n = specChannelCount(x.spec);
+      const what = x.spec.chans || x.spec.vdims ? `${n} channel${n === 1 ? '' : 's'}` : x.spec.parts.map((p) => overParts.find((o) => o.part === p)?.label.replace(/ \(.*\)$/, '')).join(', ') || 'nothing';
       return `${who} · ${what}${x.mode === 'hold' ? ' · while held' : ''}`;
     }
     case 'cue': { const c = L.cues.list.find((q) => q.id === x.id); return c ? `Go to cue ${c.number}${c.name ? ' · ' + c.name : ''}` : 'Go to a missing cue'; }

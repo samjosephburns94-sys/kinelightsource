@@ -1,5 +1,5 @@
 'use client';
-import { Usb, X } from 'lucide-react';
+import { MousePointerClick, Move, Usb, X } from 'lucide-react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useLumen } from './context';
 import { deck, defaultDeckLayout, defaultPressLabel, knobTurnLabel, type KnobTurn } from './deck';
@@ -14,29 +14,52 @@ export default function DeckPanel() {
   const L = useLumen();
   useSyncExternalStore(deck.subscribe, () => deck.version, () => 0);
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [mode, setMode] = useState<'edit' | 'move'>('edit');
+  // Not plugged in: just the line to connect it, until opened.
+  const [open, setOpen] = useState(false);
   const lay = deck.layout;
+  // Drag a key onto another: what they do swaps.
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const keyUnder = (e: PointerEvent) => { const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-deck-key]'); return el ? Number(el.dataset.deckKey) : null; };
+  const startDrag = (from: number) => {
+    const move = (e: PointerEvent) => { const t = keyUnder(e); setDragOver(t != null && t !== from ? t : null); };
+    const end = (e: PointerEvent) => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); setDragOver(null);
+      const to = e.type === 'pointerup' ? keyUnder(e) : null; if (to == null || to === from) return;
+      deck.setLayout((l) => { const keys = [...l.keys]; [keys[from], keys[to]] = [keys[to], keys[from]]; return { ...l, keys }; });
+      L.notify(`Key ${from + 1} and key ${to + 1} swapped`);
+      if (mode === 'edit') setSpot({ at: 'key', i: to });
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  };
   const keyName = (x: MidiTarget | null) => (x ? targetLabel(L, x).replace(/ on \/ off$/, '') : '—');
   return (
-    <div className="deck-panel">
+    <div className={'deck-panel' + (mode === 'move' ? ' moving' : '')}>
       <div className="apc-head">
         <div><strong>Elgato Stream Deck +</strong><small>{deck.connected ? `Connected · ${deck.device?.productName || 'Stream Deck +'}` : deck.supported ? 'Not connected' : 'Needs the Kinelight app (or Chrome) for USB'}</small></div>
+        {(deck.connected || open) && <div className="apc-mode" role="group" aria-label="Clicking the picture">
+          <button className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')}><MousePointerClick size={13} />Click to change</button>
+          <button className={mode === 'move' ? 'on' : ''} onClick={() => { setMode('move'); setSpot(null); }} title="Drag a key onto another to move it there"><Move size={13} />Move</button>
+        </div>}
+        {!deck.connected && <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>{open ? 'Hide the layout' : 'Show the layout'}</Button>}
         {deck.connected ? <Button variant="outline" onClick={() => void deck.disconnect()}>Disconnect</Button> : <Button onClick={() => void deck.connect()} disabled={!deck.supported}><Usb size={14} />Connect the Stream Deck</Button>}
       </div>
       {deck.error && <p className="muted-note">{deck.error}</p>}
+      {(deck.connected || open) && <>
       {deck.connected ? <p className="midi-status">Last from the deck: {deck.last || 'nothing yet — press a key or turn a dial'} · <StripRate /></p>
         : <p className="muted-note">Quit Elgato&apos;s Stream Deck app first (menu bar → Quit), as only one program can drive the deck. Then plug it in and press Connect. Kinelight finds it by itself after that.</p>}
       <div className="apc-body">
         <div className="deck-device sd-plus" aria-label="Stream Deck +">
           <div className="deck-keys">
-            {lay.keys.map((x, i) => <button key={i} className={'deck-key' + (spot?.at === 'key' && spot.i === i ? ' editing' : '') + (deck.isKeyDown(i) ? ' down' : '')} onClick={() => setSpot({ at: 'key', i })} title={keyName(x)}><span>{keyName(x)}</span></button>)}
+            {lay.keys.map((x, i) => <button key={i} data-deck-key={i} className={'deck-key' + (spot?.at === 'key' && spot.i === i ? ' editing' : '') + (deck.isKeyDown(i) ? ' down' : '') + (dragOver === i ? ' drop' : '')} onPointerDown={(e) => { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); startDrag(i); }} onClick={() => { if (mode === 'edit') setSpot({ at: 'key', i }); }} title={keyName(x)}><span>{keyName(x)}</span></button>)}
           </div>
           <div className="deck-strip">{lay.knobs.map((k, i) => <span key={i}>{knobTurnLabel(L, k.turn)}</span>)}</div>
-          <div className="deck-knobs">{lay.knobs.map((k, i) => <button key={i} className={'deck-knob' + (spot?.at === 'knob' && spot.i === i ? ' editing' : '')} onClick={() => setSpot({ at: 'knob', i })} title={`Dial ${i + 1}`}><i /><small>{k.press ? keyName(k.press) : defaultPressLabel(i)}</small></button>)}</div>
+          <div className="deck-knobs">{lay.knobs.map((k, i) => <button key={i} className={'deck-knob' + (spot?.at === 'knob' && spot.i === i ? ' editing' : '')} onClick={() => { if (mode === 'edit') setSpot({ at: 'knob', i }); }} title={`Dial ${i + 1}`}><i /><small>{k.press ? keyName(k.press) : defaultPressLabel(i)}</small></button>)}</div>
         </div>
         <div className="apc-side-panel">
           {spot ? <DeckEditor key={JSON.stringify(spot)} spot={spot} close={() => setSpot(null)} />
             : <div className="apc-help">
-              <p><b>Click a key or dial</b> to change what it does. The touch strip shows the loaded piece (waveform, cues and playhead), with what each dial does along the bottom.</p>
+              <p>{mode === 'move' ? <><b>Drag a key onto another</b> to move what it does there — they swap. </> : <><b>Click a key or dial</b> to change what it does, or <b>drag a key</b> onto another to move it. </>} The touch strip shows the loaded piece (waveform, cues and playhead), with what each dial does along the bottom.</p>
               <ul>
                 <li>{lay.touch !== false ? 'Tap the strip to jump there · swipe to move along · hold to follow the playhead again.' : 'The touch strip is off — it shows the track but ignores touches.'}</li>
                 <li>Dial 1 zooms the track (press: follow the playhead) · dial 2 scrubs (press: play / pause).</li>
@@ -49,6 +72,7 @@ export default function DeckPanel() {
             </div>}
         </div>
       </div>
+      </>}
     </div>
   );
 }

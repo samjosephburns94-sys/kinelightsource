@@ -46,6 +46,9 @@ export function PhoneRemoteCard() {
   );
 }
 
+/** The device worth naming: the APC (or another real controller) rather than every port the Mac lists. */
+const mainDevice = (list: string[]) => list.find((d) => /apc/i.test(d)) || list.find((d) => !/iac|bus|network|session|through/i.test(d)) || list[0];
+
 export function MidiOscCard() {
   const L = useLumen();
   const save = useBridgeSave();
@@ -58,20 +61,21 @@ export function MidiOscCard() {
       <div className="settings-section"><h2><Gamepad2 size={16} /> MIDI controller</h2>
         <p>Plug in any MIDI controller. Choose what to control, press Learn, then move the fader or press the button you want for it.</p>
         {!midi.enabled ? <div className="button-row"><Button onClick={() => void midi.enable()}>Connect MIDI</Button>{midi.error && <span className="muted-note">{midi.error}</span>}</div> : <>
-          <p className="midi-status">{midi.devices.length ? <>Connected: <b>{midi.devices.join(', ')}</b></> : 'No MIDI device plugged in yet'}{midi.last && <span> · last: {midi.last}</span>}</p>
+          <p className="midi-status">{midi.devices.length ? <>Connected: <b title={midi.devices.join('\n')}>{mainDevice(midi.devices)}</b>{midi.devices.length > 1 && <span className="muted-note"> (+{midi.devices.length - 1} more)</span>}</> : 'No MIDI device plugged in yet'}{midi.last && <span> · last: {midi.last}</span>}</p>
           <ApcPanel />
           <MidiMapper />
         </>}
       </div>
-      <div className="settings-section"><h2><Gamepad2 size={16} /> Stream deck</h2>
+      <div className="settings-section"><h2><Gamepad2 size={16} /> Stream Deck</h2>
         <DeckPanel />
       </div>
       <div className="settings-section"><h2><Radio size={16} /> OSC</h2>
         <p>Let QLab, TouchOSC, a sound desk or a video server fire Kinelight. Send OSC to this Mac on the port below (older <code>/lumen/…</code> addresses still work).</p>
         <div className="field-grid two">
-          <label className="toggle-row"><input type="checkbox" checked={oscOn} onChange={(e) => save({ oscEnabled: e.target.checked })} /><span><strong>Listen for OSC</strong><small>{oscOn ? `On port ${osc?.port || L.networkForm.oscPort || 8000}` : 'Off'}</small></span></label>
-          <label>UDP port<input inputMode="numeric" value={oscPort} onChange={(e) => setOscPort(e.target.value.replace(/\D/g, ''))} onBlur={() => save({ oscPort: Math.max(1024, Math.min(65535, Number(oscPort) || 8000)) })} /></label>
+          <label className="toggle-row"><input type="checkbox" checked={oscOn} onChange={(e) => save({ oscEnabled: e.target.checked })} /><span><strong>Listen for OSC</strong><small>{oscOn ? `On port ${osc?.port || L.networkForm.oscPort || 8000}` : 'Off — turn on to see the settings'}</small></span></label>
+          {oscOn && <label>UDP port<input inputMode="numeric" value={oscPort} onChange={(e) => setOscPort(e.target.value.replace(/\D/g, ''))} onBlur={() => save({ oscPort: Math.max(1024, Math.min(65535, Number(oscPort) || 8000)) })} /></label>}
         </div>
+        {oscOn && <>
         <div className="osc-table">
           {[['/kinelight/go', 'GO'], ['/kinelight/back', 'Back'], ['/kinelight/blackout 1 · 0', 'Blackout on / off (no value: toggle)'], ['/kinelight/master 0–1', 'Master fader'], ['/kinelight/group/3 0–1', 'Third group’s fader'], ['/kinelight/cue 12', 'Jump to cue 12'], ['/kinelight/look/2', 'Fire the second look'], ['/kinelight/tap', 'Tap tempo']].map(([a, d]) => <div key={a}><code>{a}</code><span>{d}</span></div>)}
         </div>
@@ -81,6 +85,7 @@ export function MidiOscCard() {
         </div>
         <p className="midi-status">When a cue runs Kinelight sends <code>/kinelight/cue/fired number name</code>, and <code>/kinelight/blackout 1 · 0</code> when blackout changes{osc?.lastOut ? <> — last sent <code>{osc.lastOut.address} {osc.lastOut.args.join(' ')}</code></> : null}.</p>
         <p className="midi-status">{osc?.last ? <>Last message: <code>{osc.last.address} {osc.last.args.join(' ')}</code> from {osc.last.from}{osc.last.used ? '' : ' — not a Kinelight address'}</> : 'No OSC received yet.'}</p>
+        </>}
       </div>
     </section>
   );

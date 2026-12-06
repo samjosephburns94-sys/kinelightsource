@@ -21,7 +21,18 @@ export type OverrideSpec = {
    * over the plain values above — and they're the only way to set a gobo.
    */
   taken?: Record<number, Record<number, number>>;
+  /**
+   * Channel by channel, per kind of light (see typeKey): channel → value, for every light of that kind in it. Only the
+   * channels listed are taken over. (A spec with `chans` uses these instead of the plain values above.)
+   */
+  chans?: Record<string, Record<number, number>>;
+  /** The dimmer of a kind of light that has no dimmer channel (its virtual dimmer), 0…1. */
+  vdims?: Record<string, number>;
 };
+/** The kind of a light (lights of the same kind share their channel settings). */
+export const typeKey = (f: Fixture) => `${f.manufacturer}|${f.model}|${f.mode}|${f.channels}`;
+/** How many channels a spec takes over, all kinds of light together. */
+export const specChannelCount = (spec: OverrideSpec) => Object.values(spec.chans || {}).reduce((n, m) => n + Object.keys(m).length, 0) + Object.keys(spec.vdims || {}).length;
 export const overParts: { part: OverPart; label: string }[] = [
   { part: 'dimmer', label: 'Dimmer' }, { part: 'colour', label: 'Colour' }, { part: 'position', label: 'Position' }, { part: 'gobo', label: 'Gobo & prism' }, { part: 'beam', label: 'Beam (zoom, focus, iris, frost)' },
 ];
@@ -45,6 +56,16 @@ const hexRgb = (h: string): [number, number, number] => { const n = parseInt(h.r
 /** The layer a spec makes on some lights. */
 export function specLayer(show: ShowState, fixtures: Fixture[], spec: OverrideSpec): OverrideLayer {
   const ch = new Map<number, Map<number, number>>(), vdim = new Map<number, number>();
+  if (spec.chans || spec.vdims) {
+    // Channel by channel: the kind's values, with exact per-light values (positions, taken from stage) on top.
+    for (const f of fixtures) {
+      const k = typeKey(f), mine = spec.chans?.[k], taken = spec.taken?.[f.id], m = new Map<number, number>();
+      if (mine) for (const [i, val] of Object.entries(mine)) { const idx = Number(i); m.set(idx, taken?.[idx] ?? val); }
+      if (m.size) ch.set(f.id, m);
+      const vd = spec.vdims?.[k]; if (vd != null) vdim.set(f.id, vd);
+    }
+    return { ch, vdim };
+  }
   let p: Programmer = { levels: {}, vdim: {} };
   if (spec.parts.includes('dimmer')) p = setIntensity(p, fixtures, spec.dimmer ?? 1);
   if (spec.parts.includes('colour') && spec.colour) p = setColor(p, fixtures.filter((f) => caps(f).hasColor), hexRgb(spec.colour));

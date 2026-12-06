@@ -1,6 +1,10 @@
 'use client';
-import { Camera, Eraser, FolderOpen, Gamepad2, Hand, MousePointerClick, Pencil, RotateCcw, Save, X } from 'lucide-react';
-import { beamKeys, lightsOf, overParts, specLayer, takeFromStage, type OverPart, type OverrideSpec } from './overrides';
+import { Camera, Eraser, FolderOpen, Gamepad2, Hand, MousePointerClick, Move, Pencil, RotateCcw, Save, X } from 'lucide-react';
+import { lightsOf, specChannelCount, specLayer, typeKey, type OverrideSpec } from './overrides';
+import { homeChannels } from './home';
+import { applyPalette } from './palettes';
+import { caps, fixtureRoles } from './roles';
+import type { Fixture, Programmer } from './types';
 import { masterFaders } from './busk';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { apc, apcFrame, apcInput, apcPages, defaultLayout, FADER0, movePad, padNote, padOverride, padRgb, pageItem, SCENE0, SHIFT, TRACK0, type ApcLayout } from './apc';
@@ -28,7 +32,7 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
   // A look over the show / taking over lights, on a button: on and off with each press, or only while held.
   const [mode, setMode] = useState<'toggle' | 'hold'>((v as { mode?: 'toggle' | 'hold' } | null)?.mode || 'toggle');
   const ov = v?.t === 'override' ? v : null;
-  const [over, setOver] = useState<{ groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }>({ groups: ov?.groups || [], fixtures: ov?.fixtures || [], spec: ov?.spec || { parts: ['colour'], colour: '#ff0000' }, fade: ov?.fade ?? 0.5 });
+  const [over, setOver] = useState<{ groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }>({ groups: ov?.groups || [], fixtures: ov?.fixtures || [], spec: ov?.spec || { parts: [], chans: {} }, fade: ov?.fade ?? 0.5 });
   const k = midiKinds.find((x) => x.t === kind) || midiKinds[0];
   const sfx = L.show.fixtures.filter((f) => f.kind === 'sfx' || !!f.sfx);
   const options: Record<string, [number, string][]> = {
@@ -66,12 +70,18 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
   const key = JSON.stringify(target);
   useEffect(() => { onChange(target); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const sections = [...new Set(midiKinds.map((x) => x.section))];
+  // Step by step, on screen: the section, then what in it, then its settings underneath.
+  const [section, setSection] = useState<string>(k.section);
+  const pickKind = (t: MidiKind) => { setKind(t); setPick(''); };
   return <>
-    <label><span>Control</span>
-      <select value={kind} onChange={(e) => { setKind(e.target.value as MidiKind); setPick(''); }}>
-        {sections.map((s) => <optgroup key={s} label={s}>{midiKinds.filter((x) => x.section === s).map((x) => <option key={x.t} value={x.t}>{x.label}{buttonsOnly && x.fader ? ' (while held)' : ''}</option>)}</optgroup>)}
-      </select>
-    </label>
+    <div className="tp-steps">
+      <div className="tp-row tp-sections" role="tablist" aria-label="What to control">
+        {sections.map((sec) => <button key={sec} type="button" role="tab" aria-selected={section === sec} className={section === sec ? 'on' : ''} onClick={() => { setSection(sec); const first = midiKinds.find((x) => x.section === sec); if (first && k.section !== sec) pickKind(first.t); }}>{sec}</button>)}
+      </div>
+      <div className="tp-row tp-kinds" aria-label={section}>
+        {midiKinds.filter((x) => x.section === section).map((x) => { const [main, sub] = x.label.split(' — '); return <button key={x.t} type="button" className={kind === x.t ? 'on' : ''} aria-pressed={kind === x.t} title={x.label} onClick={() => pickKind(x.t)}>{main}{buttonsOnly && x.fader ? ' (while held)' : ''}{sub && <small>{sub}</small>}</button>; })}
+      </div>
+    </div>
     {scoped ? <>
       <label><span>Lights</span>
         <select value={scope} onChange={(e) => setScope(e.target.value as LightScope)}>
@@ -86,7 +96,9 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
           {attrs.length ? attrs.map((a) => <option key={a.attr} value={a.attr}>{a.label}</option>) : <option>Nothing to control</option>}
         </select>
       </label>}
-    </> : k.pick === 'override' ? <OverrideEditor value={over} onChange={setOver} /> : k.pick ? <label><span>{{ override: '', group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', light: '', lights: '' }[k.pick]}</span>
+    </> : k.pick === 'override' ? <OverrideEditor value={over} onChange={setOver} /> : k.pick && opts.length > 0 && opts.length <= 48 ? <div className="tp-row tp-picks" aria-label="Which">
+      {opts.map(([val, n]) => <button key={val} type="button" className={id === val ? 'on' : ''} aria-pressed={id === val} onClick={() => setPick(val)}>{n}</button>)}
+    </div> : k.pick ? <label><span>{{ override: '', group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', light: '', lights: '' }[k.pick]}</span>
       <select value={id ?? ''} onChange={(e) => setPick(Number(e.target.value))} disabled={!opts.length}>
         {opts.length ? opts.map(([val, n]) => <option key={val} value={val}>{n}</option>) : <option>{{ override: '', group: 'No groups yet', slot: '', look: 'No looks yet', cue: 'No cues yet', effect: 'No effects', pyro: 'No pyro patched', busk: '', buskLayer: '', sfx: 'No special effects patched', house: 'No house presets yet', houseZone: 'No house zones yet', panel: '', light: '', lights: '' }[k.pick]}</option>}
       </select>
@@ -166,14 +178,14 @@ export function ApcPanel() {
   const [now, setNow] = useState(0);
   const bump = () => setNow(performance.now());
   useEffect(() => { const t = setInterval(() => setNow(performance.now()), 80); return () => clearInterval(t); }, []);
-  const [mode, setMode] = useState<'edit' | 'press'>('edit');
+  const [mode, setMode] = useState<'edit' | 'move' | 'press'>('edit');
   const [spot, setSpot] = useState<Spot | null>(null);
   const plugged = midi.devices.some((d) => /apc\s*mini/i.test(d));
   const f = apcFrame(L, now);
   const lay = apc.layout;
   const css = (c: [number, number, number]) => { const [r, g, b] = padRgb(c); const k = (x: number) => Math.round(Math.pow(x / 255, 0.6) * 255); return `rgb(${k(r)},${k(g)},${k(b)})`; };
   const note = (s: Spot) => (s.at === 'pad' ? padNote(s.i) : s.at === 'side' ? SCENE0 + s.i : s.at === 'track' ? TRACK0 + s.i : SHIFT);
-  const down = (s: Spot) => { if (mode === 'edit') { if (s.at === 'track' && s.i < apcPages.length) apcInput(L, 0x90, TRACK0 + s.i, 127); setSpot(s); return; } if (s.at !== 'fader') apcInput(L, 0x90, note(s), 127); };
+  const down = (s: Spot) => { if (mode !== 'press') { if (s.at === 'track' && s.i < apcPages.length) apcInput(L, 0x90, TRACK0 + s.i, 127); if (mode === 'edit') setSpot(s); return; } if (s.at !== 'fader') apcInput(L, 0x90, note(s), 127); };
   const up = (s: Spot) => { if (mode === 'press' && s.at !== 'fader') apcInput(L, 0x80, note(s), 0); };
   // Click to change: hold a pad and let go over another to move what it does there (they swap).
   const [dragOver, setDragOver] = useState<number | null>(null);
@@ -184,7 +196,7 @@ export function ApcPanel() {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); setDragOver(null);
       const to = e.type === 'pointerup' ? padUnder(e) : null; if (to == null || to === from) return;
       const say = movePad(L, from, to); if (say) L.notify(say);
-      if (say && !/stay where/.test(say)) setSpot({ at: 'pad', i: to });
+      if (say && !/stay where/.test(say) && mode === 'edit') setSpot({ at: 'pad', i: to });
     };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   };
@@ -192,11 +204,12 @@ export function ApcPanel() {
   const same = (a: Spot | null, b: Spot) => !!a && a.at === b.at && (a as { i?: number }).i === (b as { i?: number }).i;
   const page = apcPages.find((p) => p.id === apc.page)!;
   return (
-    <div className={'apc-panel' + (apc.enabled ? '' : ' off')}>
+    <div className={'apc-panel' + (apc.enabled ? '' : ' off') + (mode === 'move' ? ' moving' : '')}>
       <div className="apc-head">
         <div><strong>APC mini mk2</strong><small>{plugged ? `Plugged in · pad colours ${apc.sysex ? 'exact' : 'nearest match (allow MIDI SysEx for exact colours)'}` : 'Not plugged in — the picture still works with the mouse'}</small></div>
         <div className="apc-mode" role="group" aria-label="Clicking the picture">
           <button className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')}><MousePointerClick size={13} />Click to change</button>
+          <button className={mode === 'move' ? 'on' : ''} onClick={() => { setMode('move'); setSpot(null); }} title="Drag a pad onto another to move it there"><Move size={13} />Move</button>
           <button className={mode === 'press' ? 'on' : ''} onClick={() => { setMode('press'); setSpot(null); }}><Hand size={13} />Click to press</button>
         </div>
         <label className="toggle-row"><input type="checkbox" checked={apc.enabled} onChange={(e) => { apc.setEnabled(e.target.checked); bump(); }} /><span><strong>Use the Kinelight layout</strong></span></label>
@@ -208,7 +221,7 @@ export function ApcPanel() {
               const own = padOverride(apc.page, i), text = own !== undefined ? lbl(own) : pageItem(L, apc.page, i);
               const s: Spot = { at: 'pad', i };
               return <button key={i} data-pad={i} className={'apc-pad' + (same(spot, s) ? ' editing' : '') + (own !== undefined ? ' own' : '') + (dragOver === i ? ' drop' : '')} style={{ background: css(c), boxShadow: Math.max(...c) > 0.3 ? `0 0 10px ${css(c)}` : undefined, color: Math.max(...c) > 0.55 ? '#000' : '#bbb' }}
-                onPointerDown={(e) => { down(s); if (mode === 'edit') { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); startDrag(i); } }} onPointerUp={() => up(s)} onPointerLeave={(e) => { if (e.buttons) up(s); }} title={text ? short(text) : `Pad ${i + 1}`}><span>{text ? short(text) : ''}</span></button>;
+                onPointerDown={(e) => { down(s); if (mode !== 'press') { (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); startDrag(i); } }} onPointerUp={() => up(s)} onPointerLeave={(e) => { if (e.buttons) up(s); }} title={text ? short(text) : `Pad ${i + 1}`}><span>{text ? short(text) : ''}</span></button>;
             })}
             {lay.side.map((x, i) => { const s: Spot = { at: 'side', i }; return <button key={i} className={'apc-side' + (f.side[i] ? ' on' : '') + (same(spot, s) ? ' editing' : '')} style={{ gridColumn: 9, gridRow: i + 1 }} onPointerDown={() => down(s)} onPointerUp={() => up(s)} title={lbl(x) || 'Nothing'}><span>{lbl(x) || '—'}</span></button>; })}
           </div>
@@ -225,7 +238,7 @@ export function ApcPanel() {
           {spot && mode === 'edit' ? <ApcEditor key={JSON.stringify(spot) + apc.page} spot={spot} close={() => setSpot(null)} onChanged={() => bump()} />
             : <div className="apc-help">
               <p><b>Page: {page.label}</b>. The first five bottom buttons choose the page: <b>User</b> (pads you set yourself), <b>Groups</b>, <b>Cues</b>, <b>Looks</b>, <b>Colours &amp; levels</b>.</p>
-              <p>{mode === 'edit' ? <><b>Click any pad, button or fader</b> in the picture to change what it does — the side buttons, Shift, the faders, the last three bottom buttons, and any pad on any page. <b>Drag a pad onto another</b> to move it there (they swap).</> : <>Clicking the picture now presses the buttons, as if you were on the APC.</>}</p>
+              <p>{mode === 'move' ? <><b>Drag a pad onto another</b> to move what it does there — they swap. Use the page buttons along the bottom to move pads on other pages.</> : mode === 'edit' ? <><b>Click any pad, button or fader</b> in the picture to change what it does — the side buttons, Shift, the faders, the last three bottom buttons, and any pad on any page. <b>Drag a pad onto another</b> to move it there (they swap).</> : <>Clicking the picture now presses the buttons, as if you were on the APC.</>}</p>
               <ul>
                 <li><b>Groups</b> — pads in their group&apos;s colour, bright when selected. Hold <b>Shift</b> and press to flash: 100% while held, then back to the show&apos;s level over <input className="apc-flash-fade" type="number" min={0} max={30} step={0.1} value={lay.flashFade || 0} onChange={(e) => { const v = Math.max(0, Math.min(30, Number(e.target.value) || 0)); apc.setLayout((l) => ({ ...l, flashFade: v || undefined })); bump(); }} aria-label="Shift flash fade out, in seconds" title="How long a Shift + pad flash takes to come back down when the pad is let go (0 = at once)" /> s.</li>
                 <li><b>Cues</b> — the live cue pulses on the beat, the next one is white.</li>
@@ -307,52 +320,132 @@ function ApcEditor({ spot, close, onChanged }: { spot: Spot; close: () => void; 
   );
 }
 
+/** The sections a kind of light's channels are shown in, in order. */
+const chanSections: { key: string; label: string }[] = [
+  { key: 'dimmer', label: 'Dimmer & shutter' }, { key: 'color', label: 'Colour' }, { key: 'position', label: 'Position' },
+  { key: 'gobo', label: 'Gobo & prism' }, { key: 'beam', label: 'Beam' }, { key: 'framing', label: 'Framing' }, { key: 'other', label: 'Other' },
+];
+function sectionOf(f: Fixture, i: number): string {
+  const roles = fixtureRoles(f); let j = i; while (j > 0 && roles[j] === 'fine') j--;
+  const r = roles[j];
+  if (r === 'intensity' || r === 'strobe') return 'dimmer';
+  if (r === 'blade' || r === 'bladeAngle') return 'framing';
+  for (const part of ['color', 'position', 'gobo', 'beam'] as const) if (homeChannels(f, part).includes(i)) return part;
+  return 'other';
+}
+/** The range a value is in, by the light's channel table ("Gobo 3", "Strobe slow → fast"). */
+const rangeAt = (f: Fixture, i: number, v: number) => (f.ranges?.[i] || []).filter((r) => v >= r.d[0] && v <= r.d[1]).sort((a, b) => (a.d[1] - a.d[0]) - (b.d[1] - b.d[0]))[0];
+
+type OverValue = { groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number };
+
 /**
- * Take over lights: which lights (any number of groups, and the selected lights), which parts of them, and what to
- * set those parts to. Only the parts ticked are taken; everything else stays as the show has it.
+ * Take over lights: which lights (any number of groups chained together, and the selected lights), then their real
+ * channels, kind of light by kind of light, with the light's own range names — tick a channel to take it over and set
+ * it; saved positions and colours set them in one go. Only the channels ticked are taken; the rest stay as the show has
+ * them. Framing blades are in Framing.
  */
-export function OverrideEditor({ value, onChange }: { value: { groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }; onChange: (v: { groups: number[]; fixtures: number[]; spec: OverrideSpec; fade: number }) => void }) {
+export function OverrideEditor({ value, onChange }: { value: OverValue; onChange: (v: OverValue) => void }) {
   const L = useLumen();
   const { groups, fixtures, spec } = value;
-  const set = (patch: Partial<OverrideSpec>) => onChange({ ...value, spec: { ...spec, ...patch } });
   const lights = lightsOf(L.show, groups, fixtures);
-  const has = (p: OverPart) => spec.parts.includes(p);
-  const togglePart = (p: OverPart) => set({ parts: has(p) ? spec.parts.filter((x) => x !== p) : [...spec.parts, p], taken: undefined });
-  const pct = (x?: number) => Math.round((x ?? 0) * 100);
+  // Older take-overs (plain values) are shown converted to channels.
+  const chans = spec.chans || {}, vdims = spec.vdims || {};
+  const kinds = [...new Map(lights.map((f) => [typeKey(f), f])).values()];
+  const setSpec = (patch: Partial<OverrideSpec>) => onChange({ ...value, spec: { ...spec, chans, vdims, ...patch } });
+  const setChan = (k: string, i: number, v: number | null, f?: Fixture) => {
+    const m = { ...(chans[k] || {}) };
+    if (v == null) delete m[i]; else m[i] = Math.max(0, Math.min(255, Math.round(v)));
+    // A 16-bit channel: its fine half goes with it (0).
+    if (f) { const roles = fixtureRoles(f); if (roles[i + 1] === 'fine') { if (v == null) delete m[i + 1]; else m[i + 1] = 0; } }
+    // A value set here is the same for every light of the kind (any per-light values for it are dropped).
+    const taken = spec.taken ? Object.fromEntries(Object.entries(spec.taken).map(([id, t]) => [id, Object.fromEntries(Object.entries(t).filter(([c]) => Number(c) !== i && Number(c) !== i + 1))])) : undefined;
+    setSpec({ chans: { ...chans, [k]: m }, taken });
+  };
+  const setVdim = (k: string, v: number | null) => { const m = { ...vdims }; if (v == null) delete m[k]; else m[k] = v; setSpec({ vdims: m }); };
+  /** Put a programmer's values (a palette applied, or the lights now) into the take-over, for these channels. */
+  const takeFrom = (prog: Programmer, list: Fixture[], channelsOf: (f: Fixture) => number[]) => {
+    const nextChans = { ...chans }, taken: Record<number, Record<number, number>> = { ...(spec.taken || {}) };
+    for (const f of list) {
+      const vals = prog.levels[f.id] || f.homeValues; if (!vals) continue;
+      const k = typeKey(f), idx = channelsOf(f);
+      nextChans[k] = { ...(nextChans[k] || {}) }; taken[f.id] = { ...(taken[f.id] || {}) };
+      for (const i of idx) { nextChans[k][i] = vals[i] ?? 0; taken[f.id][i] = vals[i] ?? 0; }
+    }
+    setSpec({ chans: nextChans, taken });
+  };
+  const palettes = L.show.palettes || [];
+  const applySaved = (pal: (typeof palettes)[number], list: Fixture[]) => {
+    const r = applyPalette(L.show, { levels: {}, vdim: {} }, list, pal);
+    takeFrom(r.prog, list, (f) => (pal.kind === 'color' ? homeChannels(f, 'color') : pal.kind === 'position' ? homeChannels(f, 'position') : fixtureRoles(f).flatMap((ro, i) => (ro === 'zoom' || ro === 'strobe' ? [i] : []))));
+    L.notify(`${pal.name} set on ${list.length} light${list.length === 1 ? '' : 's'}`);
+  };
+  const count = specChannelCount({ ...spec, chans, vdims });
   const [trying, setTrying] = useState(false);
   const key = 'over:editor';
-  useEffect(() => { if (trying) L.engine.override(key, specLayer(L.show, lights, spec), 1, 0.3); }); // follows each change while trying
+  useEffect(() => { if (trying) L.engine.override(key, specLayer(L.show, lights, { ...spec, chans, vdims }), 1, 0.3); });
   useEffect(() => () => L.engine.override(key, null, 0, 0.3), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const slider = (label: string, k: 'dimmer' | 'pan' | 'tilt' | (typeof beamKeys)[number], optional = false) => {
-    const on = spec[k] != null;
-    return <label className="ov-slider" key={k}>
-      {optional ? <input type="checkbox" checked={on} onChange={(e) => set({ [k]: e.target.checked ? 0.5 : undefined, taken: undefined })} /> : null}
-      <span>{label}</span>
-      <input type="range" min={0} max={1} step={0.01} value={spec[k] ?? (k === 'dimmer' ? 1 : 0.5)} disabled={optional && !on} onChange={(e) => set({ [k]: Number(e.target.value), taken: undefined })} />
-      <em>{on || !optional ? `${pct(spec[k] ?? (k === 'dimmer' ? 1 : 0.5))}%` : '—'}</em>
-    </label>;
-  };
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   return <div className="ov-editor">
-    <div className="ov-row"><span className="ov-h">Lights</span>
+    <div className="ov-row"><span className="ov-h">1 · Lights</span>
       <div className="ov-chips">
-        {L.show.groups.map((g) => <button key={g.id} type="button" className={'ov-chip' + (groups.includes(g.id) ? ' on' : '')} style={{ '--g': g.color } as React.CSSProperties} onClick={() => onChange({ ...value, groups: groups.includes(g.id) ? groups.filter((x) => x !== g.id) : [...groups, g.id], spec: { ...spec, taken: undefined } })}>{g.name}</button>)}
-        <button type="button" className={'ov-chip sel' + (fixtures.length ? ' on' : '')} title="Add the lights selected now (click again to take them off)" onClick={() => onChange({ ...value, fixtures: fixtures.length ? [] : L.selectedFixtures.map((f) => f.id), spec: { ...spec, taken: undefined } })}>{fixtures.length ? `${fixtures.length} chosen lights ✕` : '+ Selected lights'}</button>
+        {L.show.groups.map((g) => <button key={g.id} type="button" className={'ov-chip' + (groups.includes(g.id) ? ' on' : '')} style={{ '--g': g.color } as React.CSSProperties} onClick={() => onChange({ ...value, groups: groups.includes(g.id) ? groups.filter((x) => x !== g.id) : [...groups, g.id] })}>{groups.includes(g.id) ? '✓ ' : ''}{g.name}</button>)}
+        <button type="button" className={'ov-chip sel' + (fixtures.length ? ' on' : '')} title="Add the lights selected now (click again to take them off)" onClick={() => onChange({ ...value, fixtures: fixtures.length ? [] : L.selectedFixtures.map((f) => f.id) })}>{fixtures.length ? `${fixtures.length} chosen lights ✕` : '+ Selected lights'}</button>
       </div>
     </div>
-    <p className="ov-note">{lights.length ? `${lights.length} light${lights.length === 1 ? '' : 's'}` : 'Pick one or more groups (they add together)'}</p>
-    <div className="ov-row"><span className="ov-h">Take over</span>
-      <div className="ov-chips">{overParts.map((o) => <button key={o.part} type="button" className={'ov-chip part' + (has(o.part) ? ' on' : '')} onClick={() => togglePart(o.part)}>{has(o.part) ? '✓ ' : ''}{o.label}</button>)}</div>
-    </div>
-    {spec.taken ? <p className="ov-note">Set to exactly how {Object.keys(spec.taken).length} lights were when taken. <button type="button" className="link-btn" onClick={() => set({ taken: undefined })}>Use the values below instead</button></p> : <div className="ov-values">
-      {has('dimmer') && slider('Dimmer', 'dimmer')}
-      {has('colour') && <label className="ov-slider"><span>Colour</span><input type="color" value={spec.colour || '#ffffff'} onChange={(e) => set({ colour: e.target.value, taken: undefined })} /></label>}
-      {has('position') && <>{slider('Pan', 'pan', true)}{slider('Tilt', 'tilt', true)}</>}
-      {has('beam') && beamKeys.map((b) => slider(b[0].toUpperCase() + b.slice(1), b, true))}
-      {has('gobo') && <p className="ov-note">Gobos: set them on the lights, then Take.</p>}
+    <p className="ov-note">{lights.length ? `${lights.length} light${lights.length === 1 ? '' : 's'} · ${kinds.length} kind${kinds.length === 1 ? '' : 's'} of light · ${count} channel${count === 1 ? '' : 's'} taken over` : 'Pick one or more groups — they add together'}</p>
+    {kinds.length > 0 && <div className="ov-row"><span className="ov-h">2 · Channels</span>
+      <div className="ov-kinds">
+        {kinds.map((f0) => {
+          const k = typeKey(f0), list = lights.filter((f) => typeKey(f) === k), mine = chans[k] || {};
+          const inGroups = L.show.groups.filter((g) => groups.includes(g.id) && g.fixtureIds.some((id) => list.some((f) => f.id === id))).map((g) => g.name);
+          const roles = fixtureRoles(f0), c = caps(f0);
+          const rows = f0.channelNames.map((n, i) => ({ n, i, sec: sectionOf(f0, i) })).filter((r) => roles[r.i] !== 'fine');
+          const isOpen = open[k] ?? kinds.length === 1;
+          const taken = Object.keys(mine).length + (vdims[k] != null ? 1 : 0);
+          return <div key={k} className={'ov-kind' + (isOpen ? ' open' : '')}>
+            <button type="button" className="ov-kind-head" onClick={() => setOpen({ ...open, [k]: !isOpen })}>
+              <b>{f0.model}</b><span>×{list.length}{inGroups.length ? ` · ${inGroups.join(', ')}` : ''}</span><em>{taken ? `${taken} taken` : 'nothing taken'}</em><i>{isOpen ? '▾' : '▸'}</i>
+            </button>
+            {isOpen && <div className="ov-chans">
+              <div className="ov-kind-actions">
+                <Button size="sm" variant="outline" onClick={() => { takeFrom(L.engine.current(), list, (f) => Object.keys(chans[typeKey(f)] || {}).map(Number)); L.notify('The ticked channels now hold what the lights have on stage'); }} disabled={!Object.keys(mine).length} title="The channels ticked take exactly what these lights have now (each light its own)"><Camera size={13} />Ticked channels from the stage</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setSpec({ chans: { ...chans, [k]: {} } }); setVdim(k, null); }} disabled={!taken}>Untick all</Button>
+              </div>
+              {chanSections.map((sec) => {
+                const here = rows.filter((r) => r.sec === sec.key);
+                const showVdim = sec.key === 'dimmer' && !c.intensity.length;
+                const pals = palettes.filter((p) => (sec.key === 'color' && p.kind === 'color' && c.hasColor) || (sec.key === 'position' && p.kind === 'position' && c.hasPosition) || (sec.key === 'beam' && p.kind === 'beam'));
+                if (!here.length && !showVdim) return null;
+                return <div key={sec.key} className="ov-sec">
+                  <h5>{sec.label}{pals.length > 0 && <span className="ov-pals">{pals.map((pl) => <button key={pl.id} type="button" title={`Set ${sec.label.toLowerCase()} from the saved ${pl.name}`} onClick={() => applySaved(pl, list)} style={pl.rgb ? { '--sw': `rgb(${pl.rgb.map((x) => Math.round(x * 255)).join(',')})` } as React.CSSProperties : undefined} className={pl.rgb ? 'sw' : ''}>{pl.name}</button>)}</span>}</h5>
+                  {showVdim && <div className="ov-chan">
+                    <input type="checkbox" checked={vdims[k] != null} onChange={(e) => setVdim(k, e.target.checked ? 1 : null)} />
+                    <span>Dimmer <small>(no dimmer channel)</small></span>
+                    <input type="range" min={0} max={1} step={0.01} value={vdims[k] ?? 1} disabled={vdims[k] == null} onChange={(e) => setVdim(k, Number(e.target.value))} />
+                    <em>{vdims[k] != null ? `${Math.round(vdims[k] * 100)}%` : '—'}</em><small />
+                  </div>}
+                  {here.map(({ n, i }) => {
+                    const on = mine[i] != null, v = mine[i] ?? f0.homeValues?.[i] ?? 0, hit = rangeAt(f0, i, v);
+                    const rs = f0.ranges?.[i] || [];
+                    const own = on && spec.taken && list.some((f) => spec.taken![f.id]?.[i] != null && spec.taken![f.id][i] !== mine[i]);
+                    return <div key={i} className={'ov-chan' + (on ? ' on' : '')}>
+                      <input type="checkbox" checked={on} onChange={(e) => setChan(k, i, e.target.checked ? v : null, f0)} aria-label={`Take ${n}`} />
+                      <span title={`Channel ${i + 1}`}>{n}</span>
+                      <input type="range" min={0} max={255} step={1} value={v} onChange={(e) => setChan(k, i, Number(e.target.value), f0)} />
+                      <em>{own ? 'each its own' : `${v} · ${Math.round((v / 255) * 100)}%`}</em>
+                      <small title={hit?.l}>{hit?.l || ''}</small>
+                      {rs.length > 1 && rs.length <= 40 && on && <div className="ov-ranges">{rs.map((r, ri) => <button key={ri} type="button" className={hit === r ? 'on' : ''} title={`${r.d[0]}–${r.d[1]}`} onClick={() => setChan(k, i, Math.round((r.d[0] + r.d[1]) / 2), f0)}>{r.l}</button>)}</div>}
+                    </div>;
+                  })}
+                </div>;
+              })}
+            </div>}
+          </div>;
+        })}
+      </div>
     </div>}
     <div className="ov-row ov-actions">
-      <Button size="sm" variant="outline" disabled={!lights.length || !spec.parts.length} onClick={() => { set({ taken: takeFromStage(lights, spec.parts, L.engine.current()) }); L.notify('Taken from the lights as they are now'); }} title="Use exactly what these lights have now, for the parts ticked"><Camera size={13} />Take from the lights now</Button>
-      <Button size="sm" variant={trying ? 'default' : 'outline'} disabled={!lights.length || !spec.parts.length} onClick={() => { if (trying) L.engine.override(key, null, 0, 0.3); setTrying(!trying); }} title="Put it over the show now to see it (click again to take it off)">{trying ? 'Trying — click to stop' : 'Try it'}</Button>
+      <Button size="sm" variant={trying ? 'default' : 'outline'} disabled={!lights.length || !count} onClick={() => { if (trying) L.engine.override(key, null, 0, 0.3); setTrying(!trying); }} title="Put it over the show now to see it (click again to take it off)">{trying ? 'Trying — click to stop' : 'Try it'}</Button>
       <label className="midi-fade" title="How long a button takes to put it in and take it out"><span>Button fade</span><input type="number" min={0} max={30} step={0.1} value={value.fade} onChange={(e) => onChange({ ...value, fade: Math.max(0, Math.min(30, Number(e.target.value) || 0)) })} /><em>s</em></label>
     </div>
   </div>;
