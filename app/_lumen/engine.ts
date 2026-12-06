@@ -209,11 +209,17 @@ export class Engine {
    * fade. Set `fxFadeNext` just before changing the effects; it's used once.
    */
   fxFadeNext: number | null = null;
+  /**
+   * Effects held still where they are (the end of a piece): each effect's clock stops on the next frame, so the lights
+   * fade out as they are instead of chasing on while they fade. Let go as soon as the effects are changed.
+   */
+  fxHeld: Map<number, number> | null = null;
   private fxWeight = new Map<number, { w: number; rate: number; target: number }>();
   private fxLeaving: Effect[] = [];
   private fxSeen: Effect[] | null = null;
   private fxFadeEffects(dt: number) {
     if (this.fxSeen !== this.effects) {
+      this.fxHeld = null;
       const secs = this.fxFadeNext ?? 0.5; this.fxFadeNext = null;
       const now = new Map(this.effects.map((e) => [e.id, e])), before = this.fxSeen || [];
       const rate = (secs > 0 ? 1 / secs : Infinity);
@@ -543,7 +549,8 @@ export class Engine {
       for (const raw of [...list].sort((a, b) => order[fxCategory(a)] - order[fxCategory(b)])) {
         const k = isBusk ? 1 : this.fxAmount * (this.fxWeight.get(raw.id)?.w ?? 1);
         const fx = isBusk ? mastered(raw) : k < 1 ? (k <= 0.001 ? null : { ...raw, size: raw.size * k }) : raw;
-        const base = isBusk ? buskClock(raw) : raw.beats ? (this.fxBeat.get(raw.id)?.c ?? beat) / raw.beats : cycleAt(raw, fxNow, this.tempo);
+        let base = isBusk ? buskClock(raw) : raw.beats ? (this.fxBeat.get(raw.id)?.c ?? beat) / raw.beats : cycleAt(raw, fxNow, this.tempo);
+        if (!isBusk && this.fxHeld) { const h = this.fxHeld.get(raw.id); if (h == null) this.fxHeld.set(raw.id, base); else base = h; }
         if (!fx) continue;
         // Pixel bars: every cell is a step of its own, so the spread runs along the cells (all the reds together,
         // then the greens…) and across the bars, left to right. Pan / tilt and your own channel effects stay per light.

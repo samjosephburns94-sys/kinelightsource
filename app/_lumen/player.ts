@@ -53,6 +53,9 @@ const TEMPO_BEATS = 4;
  * Plays one track at a time. The audio (or the video, if there's no audio) is the clock; every frame,
  * timeline events between the last frame and now are fired. Jumping chases the lighting state but never pyro.
  */
+/** Seconds a piece holds after its music stops, before its end blackout (see Player.finish). */
+export const PIECE_TAIL_SECS = 5;
+
 export class ShowPlayer {
   track: Track | null = null;
   media: HTMLMediaElement | null = null;
@@ -177,9 +180,25 @@ export class ShowPlayer {
     try { await work; } finally { if (this.pending === work) this.pending = null; }
   }
 
-  /** The track played to its end (or its trim end): every piece ends in a blackout, then its follow. */
+  /**
+   * The track played to its end (or its trim end): every piece ends in a blackout, then its follow. A piece first
+   * holds for PIECE_TAIL_SECS after its music stops, so a track that ends abruptly still leaves time for the lights:
+   * a cue fading as it ends carries on, and GO still works. Then the blackout, then the follow (its delay counts from
+   * there). Playing, seeking, stopping or loading something else in the meantime calls the rest off.
+   */
   private finish() {
     this.playing = false; this.stopLoop?.(); this.stopLoop = null; this.sendMusic(null);
+    const t = this.track;
+    if (t && t.id > 0 && !this.loop && PIECE_TAIL_SECS > 0) {
+      this.tailUntil = performance.now() + PIECE_TAIL_SECS * 1000; this.emit();
+      this.after(PIECE_TAIL_SECS * 1000, () => { this.tailUntil = 0; this.finishNow(); });
+      return;
+    }
+    this.finishNow();
+  }
+  /** While a piece holds after its music (see finish): when the hold ends (performance.now() ms), else 0. */
+  tailUntil = 0;
+  private finishNow() {
     // A piece ends in a blackout; a running-order step's audio / video just ends. Either way the show hears about it
     // (its follow, or its pop-up).
     const t = this.track; if (t && t.id > 0) this.actions?.dark?.({ keep: true }); if (t) this.actions?.ended?.(t); if (t) this.onEnded?.(t);
@@ -190,7 +209,7 @@ export class ShowPlayer {
   /** Timeline events with a length put things back when it runs out: the timers doing that, for the loaded track. */
   private undo: ReturnType<typeof setTimeout>[] = [];
   /** Put-backs still waiting belong to the track that set them: they go when another is loaded (or this one is taken out). */
-  private clearUndo() { this.undo.forEach((t) => clearTimeout(t)); this.undo = []; }
+  private clearUndo() { this.undo.forEach((t) => clearTimeout(t)); this.undo = []; this.tailUntil = 0; }
   /** Put something back after `ms` — if the same track is still the one loaded then. */
   private after(ms: number, fn: () => void) { const id = this.track?.id; const t = setTimeout(() => { this.undo = this.undo.filter((x) => x !== t); if (this.track?.id === id) fn(); }, ms); this.undo.push(t); }
   /** Where the track starts and stops playing (its trim). */
@@ -202,6 +221,7 @@ export class ShowPlayer {
     if (!this.media) { this.onDiag?.(this.diag('play called with nothing loaded')); return; }
     this.onDiag?.(this.diag('play called'));
     setTimeout(() => this.onDiag?.(this.diag('3 s after play called')), 3000);
+    this.dropTail();
     if (this.media.currentTime < this.start - 0.05 || this.media.currentTime >= this.end) this.media.currentTime = this.start;
     const el = this.media, fromTop = el.currentTime <= this.start + 0.05;
     this.starting = el;
@@ -298,7 +318,10 @@ export class ShowPlayer {
 
   pause() { this.media?.pause(); this.playing = false; this.stopLoop?.(); this.stopLoop = null; this.sendMusic(null); this.emit(); }
 
+  /** A piece holding after its music (see finish) is called off: no blackout or follow from it. */
+  private dropTail() { if (this.tailUntil) this.clearUndo(); }
   stop(rewind = true) {
+    this.dropTail();
     this.pause();
     if (rewind && this.media) this.seek(this.start);
   }
@@ -308,6 +331,7 @@ export class ShowPlayer {
   showHold = false;
   seek(t: number) {
     if (!this.media) return;
+    this.dropTail();
     const time = Math.max(0, Math.min(this.duration || t, t)), from = this.media.currentTime;
     this.media.currentTime = time;
     this.last = time - this.lightsLate();

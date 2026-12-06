@@ -1514,8 +1514,17 @@ export default function Home() {
         const from = !o.keep && o.firstCue != null ? list0.findIndex((c) => c.id === o.firstCue) - 1 : list0.findIndex((c) => c.id === currentCueRef.current);
         const was = !o.keep && o.firstCue != null ? (from >= 0 ? list0[from].id : null) : currentCueRef.current;
         const preload = () => { cueTimers.current.push(later(() => { if (currentCueRef.current === was && from >= -1) moveInBlackRef.current(null, from); }, 400)); };
-        engine.fxFadeNext = o.keep && !o.snap ? 1.5 : 0;
-        setEffectsState([]); cueBase.current = { prog: { levels: {}, vdim: {} }, effects: [] }; engine.startFade({ levels: {}, vdim: {} }, o.keep && !o.snap ? 1.5 : 0, (p) => { setProgState(p); preload(); }, {}, true);
+        // The end of a piece: its effects stop where they are and the lights fade out as they are (effects still
+        // chasing, or fading out on their own, made lights blink as they went dark); once dark, the effects go.
+        const fading = o.keep && !o.snap, fxNow = engine.effects;
+        if (fading && fxNow.length) engine.fxHeld = new Map();
+        else { engine.fxFadeNext = 0; setEffectsState([]); }
+        cueBase.current = { prog: { levels: {}, vdim: {} }, effects: [] };
+        engine.startFade({ levels: {}, vdim: {} }, fading ? 1.5 : 0, (p) => {
+          setProgState(p);
+          if (fading && fxNow.length && engine.effects === fxNow) { engine.fxFadeNext = 0; setEffectsState([]); }
+          preload();
+        }, {}, true);
         if (!o.keep && o.firstCue != null) { const list = cuesRef.current, i = list.findIndex((c) => c.id === o.firstCue); if (i >= 0) setCurrentCue(i > 0 ? list[i - 1].id : null); }
       },
       seeked: (t, from) => { const handled = afterSeek(t); if (!internalSeek.current && !handled) linkSeek(t, from); },
