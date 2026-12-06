@@ -4,6 +4,7 @@ import { visualState } from './engine';
 import { apronOutline, directionFor, floorHit, staticDirection } from './geometry';
 import { hexToRgb } from './roles';
 import { useLookPhoto } from './lookPhoto';
+import { useLook3d } from './look3d';
 import type { Look, ShowState } from './types';
 
 /** A quick, low-resolution top-down picture of a look: stage, bars, and where each light lands and in what colour. */
@@ -59,6 +60,8 @@ export default function LookThumb({ look, show, width = 260, height = 104 }: { l
       g.fillRect(Math.round(X(f.position!.x)) - 1, Math.round(Z(f.position!.z)) - 1, 3, 3);
     }
   }, [look, show, width, height]);
-  const photo = useLookPhoto(look.id, !!look.photo);
-  return <>{photo && <img className="look-thumb look-photo" src={photo} alt="" />}<canvas ref={ref} className={'look-thumb' + (photo ? ' behind' : '')} width={width} height={height} aria-hidden="true" /></>;
+  // A photo from the tracking camera, if one was taken; otherwise the look in 3D (always the same angle); otherwise
+  // (until that's made) the drawing from above.
+  const photo = useLookPhoto(look.id, !!look.photo), pic = useLook3d(look), shown = photo || pic;
+  return <>{shown && <img className={'look-thumb look-photo' + (photo ? '' : ' look-3d')} src={shown} alt="" />}<canvas ref={ref} className={'look-thumb' + (shown ? ' behind' : '')} width={width} height={height} aria-hidden="true" /></>;
 }

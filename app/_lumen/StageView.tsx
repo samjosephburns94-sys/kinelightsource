@@ -58,6 +58,8 @@ export type StageViewProps = {
   onSelectCurtain?: (id: string | null) => void;
   /** Small, look-only view (the live preview in the corner). */
   mini?: boolean;
+  /** Always this camera angle (the pictures saved with looks), whatever size it is. */
+  fixedView?: CamView;
   /** Metre lines on the floor: across the stage (horizontal, from the middle of its depth) and up and down it (vertical, from the centre line). */
   gridH?: boolean;
   gridV?: boolean;
@@ -192,7 +194,7 @@ export default function StageView(props: StageViewProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const propsRef = useRef(props);
   useLayoutEffect(() => { propsRef.current = props; });
-  const api = useRef<{ fit: () => void; sync: () => void; setView: (v: 'plan' | '3d') => void } | null>(null);
+  const api = useRef<{ fit: () => void; sync: () => void; setView: (v: 'plan' | '3d') => void; go: (v: CamView) => void } | null>(null);
   const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [hint, setHint] = useState('');
 
@@ -1125,7 +1127,8 @@ export default function StageView(props: StageViewProps) {
     ro.observe(container);
     resize(); sync(); fit();
     renderer.setAnimationLoop(frame);
-    api.current = { fit, sync, setView: (v) => { view = v; applyView(); } };
+    api.current = { fit, sync, setView: (v) => { view = v; applyView(); }, go: goView };
+    if (propsRef.current.fixedView) goView(propsRef.current.fixedView);
 
     return () => {
       renderer.setAnimationLoop(null);
@@ -1148,7 +1151,7 @@ export default function StageView(props: StageViewProps) {
   }, []);
 
   useEffect(() => { api.current?.sync(); }, [props.show.fixtures, props.show.trusses, props.show.stage, props.show.curtains, props.show.videoWall, props.groupColor, props.selectedTruss, props.selectedCurtain, props.editable, props.gridH, props.gridV]);
-  useEffect(() => { api.current?.setView(props.view); }, [props.view]);
+  useEffect(() => { api.current?.setView(props.view); if (props.fixedView) api.current?.go(props.fixedView); }, [props.view, props.fixedView]);
   useEffect(() => { api.current?.fit(); }, [props.show.stage.width, props.show.stage.depth, props.show.stage.apronDepth]);
 
   return (

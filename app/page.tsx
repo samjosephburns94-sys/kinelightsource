@@ -64,6 +64,7 @@ import { wallFade, wallTo } from './_lumen/wallFade';
 import { deck } from './_lumen/deck';
 import LooksPicker from './_lumen/LooksPicker';
 import MidiPage from './_lumen/MidiPage';
+import { Look3dMaker } from './_lumen/look3d';
 import { changedFixtures, pick, trackedState, withHistory } from './_lumen/cueTrack';
 import { patternNames, pickPattern, type Pattern } from './_lumen/spread';
 import ContextMenu, { type MenuAt, type MenuItem } from './_lumen/ContextMenu';
@@ -2149,6 +2150,7 @@ export default function Home() {
           {noLayout.length > 0 && !fixLater && <div className="control-banner" role="status"><span><strong>{noLayout.length} light{noLayout.length === 1 ? ' has' : 's have'} no channel layout</strong> ({[...new Set(noLayout.map((f) => f.model))].slice(0, 4).join(', ')}) — Kinelight can’t find their dimmer, so faders, the grand master and blackout can’t control them.</span><span className="banner-btns"><button onClick={() => setFixOpen(true)}>Fix them</button><button className="ghost" onClick={() => setFixLater(true)}>Later</button></span></div>}
           {fixOpen && <FixLayouts onClose={() => setFixOpen(false)} />}
           {looksOpen && <LooksPicker startNaming={looksOpen === 'record'} onClose={() => setLooksOpen(false)} />}
+          {!screenMode && <Look3dMaker />}
           {downGroups.length > 0 && <div className="control-banner" role="status"><span><strong>{downGroups.map((g) => g.name).join(', ').replace(/, ([^,]*)$/, ' and $1')} {downGroups.length > 1 ? 'faders are' : 'fader is'} at 0</strong> — {downGroups.length > 1 ? 'their' : 'its'} lights can’t come on, whatever you do (blackout included). If an APC fader did it, it now has to come up to the on-screen fader before it takes over.</span><span className="banner-btns"><button onClick={() => setShowState((s) => ({ ...s, groups: s.groups.map((g) => (downGroups.some((d) => d.id === g.id) ? { ...g, master: 1 } : g)) }))}>Bring {downGroups.length > 1 ? 'them' : 'it'} to full</button><button className="ghost" onClick={() => setDownOk(downKey)}>Leave down</button></span></div>}
           {outputBlocked && <div className="control-banner" role="status"><span><strong>Another Kinelight window is sending to the lights.</strong> Two windows sending at once makes the lights flash, so this one is just watching.</span><button onClick={() => engine.takeControl()}>Send from this window</button></div>}
           <div className={'content' + (fullBleed ? ' full-bleed' : '') + (preview ? ' with-preview' : '')}>

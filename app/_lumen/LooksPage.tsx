@@ -3,6 +3,9 @@ import { CheckSquare, Eye, Gamepad2, Play, RefreshCw, Save, Square, Trash2 } fro
 import { useSyncExternalStore } from 'react';
 import { midi } from './midi';
 import { MapLookMidi } from './MidiPanels';
+import { missing3d, pending3d, request3d, useLook3dQueue } from './look3d';
+import { Box } from 'lucide-react';
+import { useEffect } from 'react';
 import { useLumen, usePageMenu } from './context';
 import { lookMenu } from './menus';
 import { captureLook } from './looks';
@@ -36,6 +39,12 @@ export default function LooksPage() {
   const [mapMode, setMapMode] = useState(false);
   useSyncExternalStore(midi.subscribe, () => midi.version, () => 0);
   const mappedTo = (id: number) => midi.maps.filter((m) => (m.target?.t === 'look' || m.target?.t === 'lookFader') && (m.target as { id: number }).id === id).map((m) => m.label);
+  // 3D pictures: looks shown here that don't have one yet (older looks; new ones get theirs when recorded).
+  const q3 = useLook3dQueue();
+  const [need3d, setNeed3d] = useState<number[]>([]);
+  const lookKey = looks.map((l) => l.id).join(',');
+  useEffect(() => { let live = true; void missing3d(looks).then((ids) => { if (live) setNeed3d(ids); }); return () => { live = false; }; }, [lookKey, q3, show.looks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const making = pending3d();
   // Picking several looks to delete together.
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const shownPicked = looks.filter((l) => picked.has(l.id));
@@ -59,6 +68,7 @@ export default function LooksPage() {
         {looks.length > 0 && <Button variant={mapMode ? 'default' : 'outline'} onClick={() => setMapMode(!mapMode)} title="Map a look to a fader, button or dial on your MIDI controller: click this, then the look"><Gamepad2 size={15} />{mapMode ? 'Click a look to map…' : 'Map MIDI'}</Button>}
         {looks.length > 0 && <Button variant="outline" onClick={() => setPicked(allPicked ? new Set() : new Set(looks.map((l) => l.id)))} title="Tick every look shown, or none">{allPicked ? <CheckSquare size={15} /> : <Square size={15} />}{allPicked ? 'Select none' : 'Select all'}</Button>}
         {shownPicked.length > 0 && <Button variant="outline" className="danger-btn" onClick={deletePicked}><Trash2 size={15} />Delete {shownPicked.length}</Button>}
+        {(need3d.length > 0 || making > 0) && <Button variant="outline" disabled={making > 0} onClick={() => request3d(need3d)} title="Make a picture of each look in 3D, always from the same angle (straight on from the front). New and updated looks get theirs by themselves. Not while a piece is playing."><Box size={15} />{making > 0 ? `Making 3D pictures… ${making} left` : `3D pictures (${need3d.length})`}</Button>}
         {cueMade > 0 && <Button variant={withCue ? 'default' : 'outline'} onClick={() => setWithCue(!withCue)} title="Looks an older version saved alongside each cue. Deleting them never changes the cues.">{withCue ? `Hide the ${cueMade} from cues` : `From cues (${cueMade})`}</Button>}
         <Button onClick={record}><Save size={15} />Record {selection.length ? `${selection.length} selected` : 'all fixtures'}</Button>
       </PageHead>
