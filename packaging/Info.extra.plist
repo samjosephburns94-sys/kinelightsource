@@ -21,6 +21,8 @@
 	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Kinelight plays the sound of apps you choose (such as Spotify) out of the outputs you pick in Settings › App audio.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_osc._udp</string>

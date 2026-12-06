@@ -7,6 +7,7 @@ import { defaultFadeKinds, fadeKindInfo, fadeKindsOf, type FadeKind, type FadeKi
 import SpotifySettings from './SpotifySettings';
 import OutputSetup from './OutputSetup';
 import { PhoneRemoteCard } from './RemoteSettings';
+import AppAudioCard from './AppAudioCard';
 import OutputsCard from './OutputsCard';
 import { accents, look } from './look';
 import { useSyncExternalStore as useLookStore } from 'react';
@@ -124,6 +125,7 @@ export function SettingsPage() {
       <section className="settings-card"><div className="settings-section"><h2>Output</h2><p>Nodes, universes, Art-Net and sACN are set up on the Output screen.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('network')}>Open Output</Button><Button variant="ghost" onClick={() => L.go('start')}>Setup checklist</Button></div></div></section>
 
       <OutputsCard part="sound" />
+      <AppAudioCard />
       <section className="settings-card"><div className="settings-section"><h2>Screen output</h2><p>The video output, second screens and lights coloured by the video are on the Video mapping screen.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('videomap')}>Open Video mapping</Button></div></div></section>
 
       <Locked feature="phone_remote" inline><PhoneRemoteCard /></Locked>

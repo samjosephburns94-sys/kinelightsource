@@ -1,4 +1,5 @@
 'use client';
+import { appAudio } from './_lumen/appAudio';
 import { later, cancel, freezeTimers, thawTimers } from './_lumen/pauseClock';
 import { Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Moon, Redo2, Sun, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
 import GetStarted from './_lumen/GetStarted';
@@ -384,6 +385,7 @@ export default function Home() {
         notify(`Opened ${name}`);
       } catch (e) { notify(e instanceof Error ? e.message : `${name} isn't a Kinelight show file`); }
     });
+    appAudio.start(); // so MIDI faders know the app-audio routes
     fetch(`${bridgeBase()}/fixtures`).then((r) => { if (!r.ok) throw Error(); return r.json(); }).catch(() => fetch('fixture-index.json').then((r) => r.json())).then((p) => setProfiles(p as Profile[])).catch(() => setProfiles([]));
     refreshStatus();
     const timer = setInterval(refreshStatus, 5000);

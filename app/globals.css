@@ -4758,3 +4758,19 @@ div.mp-sec:not(.mp-sec-head):hover { background: var(--lime-soft); }
 .moving .deck-key:active, .moving .apc-pad:active { cursor: grabbing; }
 
 .ov-editor .ov-h { width: 96px; white-space: nowrap; }
+
+/* Settings › App audio */
+.app-audio-list { display: grid; gap: 10px; margin: 10px 0; }
+.app-audio-row { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); }
+.app-audio-row.off { opacity: .7; }
+.aa-top { display: grid; grid-template-columns: auto minmax(140px, 1.2fr) minmax(160px, 1.4fr) 90px 90px auto; gap: 8px; align-items: end; }
+.aa-top label { display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+.aa-top .aa-on { align-self: center; padding-top: 14px; }
+.aa-level { display: grid; grid-template-columns: 1fr 140px; gap: 10px; align-items: center; }
+.aa-meter { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.aa-meter div { height: 100%; background: var(--lime); transition: width .08s linear; }
+.aa-status { margin: 0; font-size: 12px; }
+.aa-status.ok { color: var(--lime); }
+.aa-status.wait, .aa-status.off { color: var(--muted); }
+.aa-status.bad { color: var(--amber); }
+.app-audio-warn { color: var(--amber); }

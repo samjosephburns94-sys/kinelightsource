@@ -11,6 +11,7 @@ import { createOutput, interfaces, nodesOf } from './dmx-output.mjs';
 import { createRemote } from './remote.mjs';
 import { createLicence } from './licence.mjs';
 import { createPeer } from './peer.mjs';
+import { createAppAudio } from './app-audio.mjs';
 
 const PORT = 8787;
 const licence = createLicence({ port: PORT, appVersion: process.env.KINELIGHT_VERSION || '0.1.0' });
@@ -42,6 +43,9 @@ const demoOff = () => { const s = licence.planState(); if (s === 'paid') paidOut
 let peer = null, lastFrameAt = 0;
 const output = createOutput({ getSettings: () => (licence.outputAllowed() && !demoOff() && (peer ? peer.onAir : true) ? { ...planSettings(), priorityBoost: peer?.boost || 0 } : { ...settings, enabled: false }), saveSettings, universes, onSent: () => { framesSent++; lastSentAt = new Date().toISOString(); } });
 const remote = createRemote({ getSettings: () => planSettings() });
+// App audio (Spotify and other apps out of chosen outputs): its routes come back on by themselves.
+const appAudio = createAppAudio({ supportDir });
+void appAudio.start();
 /** The iPad & phone remote is part of Kinelight Pro: without it, the remote pages say so and its buttons do nothing. */
 const proPage = (what) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kinelight</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#f2f2f2;font:16px -apple-system,system-ui,sans-serif"><div style="text-align:center;max-width:380px;padding:24px"><div style="width:56px;height:56px;margin:0 auto 16px;border-radius:14px;background:#11140f;display:grid;place-items:center;color:#a3e635;font-size:28px">⚡</div><h1 style="font-size:21px;margin:0 0 8px">${what} is part of Kinelight Pro</h1><p style="color:#9a9a9a;line-height:1.5">Upgrade on kinelight.brnzy.co.uk → Subscriptions. This page works as soon as the Mac running Kinelight picks the new plan up.</p></div></body>`;
 const remotePage = new URL('./remote.html', import.meta.url);
@@ -333,6 +337,7 @@ createServer(async (req, res) => {
       if (la !== settings.remoteIp) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('The Kinelight remote is not offered on this network.'); }
     }
   }
+  if (req.url.startsWith('/appaudio') && await appAudio.handle(req, res, { json, readBody, isLocal })) return;
   if (req.url.startsWith('/peer/')) { if (await peer.handlePeerOnly(req, res, { json })) return; if (await peer.handle(req, res, { json, readBody, isLocal })) return; }
   // Generated looks (Claude): status, the key (kept on this Mac), and a request.
   if (req.url === '/ai/status' && req.method === 'GET') return json(res, 200, await ai.status());
