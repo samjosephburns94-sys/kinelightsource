@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>electron.icns</string>
+			<key>CFBundleTypeName</key>
+			<string>Kinelight Show</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.samburns.kinelight.show</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_osc._udp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Kinelight uses the camera to track performers on stage for followspots.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Kinelight sends Art-Net and sACN to lighting nodes, and talks to phone remotes and OSC devices, on your local network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Kinelight listens to audio to follow the beat and trigger cues.</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Kinelight Show</string>
+			<key>UTTypeIconFile</key>
+			<string>electron.icns</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.samburns.kinelight.show</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>kinelight</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/x-kinelight</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

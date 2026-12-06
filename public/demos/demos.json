@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Arena 360",
+    "file": "kinelight-demo-arena-360.kinelight",
+    "description": "In the round: two rings on hoists that tilt, ripple and fold.",
+    "lights": 172,
+    "looks": 9,
+    "buskPresets": 47
+  },
+  {
+    "name": "Club",
+    "file": "kinelight-demo-club.kinelight",
+    "description": "A low room with a ceiling of LED bars, beams and a DJ booth.",
+    "lights": 110,
+    "looks": 8,
+    "buskPresets": 45
+  },
+  {
+    "name": "Festival Main Stage",
+    "file": "kinelight-demo-festival-main-stage.kinelight",
+    "description": "Outdoor festival stage under a roof, with an LED wall and pyro.",
+    "lights": 86,
+    "looks": 9,
+    "buskPresets": 0
+  },
+  {
+    "name": "Open Air",
+    "file": "kinelight-demo-open-air.kinelight",
+    "description": "Open-air stage with six towers of beams and a pyramid over the LED wall.",
+    "lights": 175,
+    "looks": 8,
+    "buskPresets": 44
+  },
+  {
+    "name": "Theatre",
+    "file": "kinelight-demo-theatre.kinelight",
+    "description": "Proscenium dance rig with LX bars, booms, a cyc and follow spots.",
+    "lights": 88,
+    "looks": 8,
+    "buskPresets": 44
+  },
+  {
+    "name": "Warehouse",
+    "file": "kinelight-demo-warehouse.kinelight",
+    "description": "A 40 m hall with ten fingers of lights on hoists that rise, fall and rake.",
+    "lights": 286,
+    "looks": 9,
+    "buskPresets": 50
+  }
+]

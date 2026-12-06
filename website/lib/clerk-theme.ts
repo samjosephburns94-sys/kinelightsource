@@ -1,0 +1,82 @@
+/**
+ * Kinelight's look for every Clerk screen — sign in, sign up, the user menu and the account modal:
+ * black stage, white light, one warm accent.
+ */
+const line = "#26262b";
+export const clerkAppearance = {
+  variables: {
+    colorBackground: "#0c0c0e",
+    colorForeground: "#f4f4f5",
+    colorMuted: "#151517",
+    colorMutedForeground: "#9a9aa2",
+    colorPrimary: "#ffffff",
+    colorPrimaryForeground: "#050505",
+    colorInput: "#060607",
+    colorInputForeground: "#f4f4f5",
+    colorBorder: "#2f2f33",
+    colorNeutral: "#f4f4f5",
+    colorDanger: "#ff6b6b",
+    colorSuccess: "#5fd38a",
+    colorWarning: "#ffc56b",
+    colorRing: "rgba(255,197,107,0.55)",
+    colorShimmer: "rgba(255,197,107,0.18)",
+    colorShadow: "#000000",
+    colorModalBackdrop: "rgba(0,0,0,0.72)",
+    borderRadius: "0.75rem",
+    fontFamily: "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif",
+    fontFamilyButtons: "var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif",
+    fontFamilyMono: "var(--font-geist-mono), ui-monospace, monospace",
+    fontSize: "0.95rem",
+  },
+  layout: { socialButtonsPlacement: "bottom" as const, shimmer: true },
+  elements: {
+    rootBox: { width: "100%", display: "flex", justifyContent: "center" },
+    cardBox: {
+      width: "min(100%, 26rem)",
+      borderRadius: "1.4rem",
+      border: `1px solid ${line}`,
+      background: "radial-gradient(120% 70% at 50% -10%, rgba(255,197,107,0.10), transparent 60%), #0c0c0e",
+      boxShadow: "0 40px 120px -30px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.02) inset",
+    },
+    card: { background: "transparent", boxShadow: "none", border: "none" },
+    headerTitle: { fontSize: "1.45rem", fontWeight: 600, letterSpacing: "-0.02em" },
+    headerSubtitle: { color: "#9a9aa2" },
+    formFieldLabel: { color: "#c9c9cf", fontWeight: 500 },
+    formFieldInput: { height: "2.8rem", borderRadius: "0.75rem", background: "#060607", borderColor: "#2f2f33" },
+    formButtonPrimary: {
+      height: "2.8rem", borderRadius: "999px", fontWeight: 600, fontSize: "0.95rem", textTransform: "none",
+      background: "#ffffff", color: "#050505", boxShadow: "0 10px 40px -12px rgba(255,255,255,0.55)",
+      "&:hover": { background: "#e9e9ec" },
+    },
+    socialButtonsBlockButton: { height: "2.7rem", borderRadius: "999px", borderColor: "#2f2f33", background: "#0f0f11", "&:hover": { background: "#151517" } },
+    socialButtonsIconButton: { borderRadius: "999px", borderColor: "#2f2f33" },
+    dividerLine: { background: line },
+    dividerText: { color: "#66666d", textTransform: "uppercase", letterSpacing: "0.12em", fontSize: "0.7rem" },
+    footer: { background: "transparent", borderTop: `1px solid ${line}` },
+    footerActionText: { color: "#9a9aa2" },
+    footerActionLink: { color: "#ffc56b", fontWeight: 600, "&:hover": { color: "#ffd89a" } },
+    identityPreview: { borderColor: line, background: "#060607" },
+    identityPreviewEditButton: { color: "#ffc56b" },
+    otpCodeFieldInput: { borderColor: "#2f2f33", background: "#060607" },
+    formResendCodeLink: { color: "#ffc56b" },
+    alert: { borderColor: "#4a2424", background: "#160c0c" },
+    badge: { background: "#151517", color: "#ffc56b", borderColor: "#5a4320" },
+    avatarBox: { boxShadow: "0 0 0 2px #050505, 0 0 0 3px #2f2f33" },
+    userButtonPopoverCard: { background: "#0e0e10", border: `1px solid ${line}`, boxShadow: "0 30px 80px -20px rgba(0,0,0,0.9)" },
+    userButtonPopoverActionButton: { "&:hover": { background: "#151517" } },
+    userButtonPopoverFooter: { background: "transparent", borderTop: `1px solid ${line}` },
+    modalContent: { borderRadius: "1.4rem" },
+    navbar: { background: "#09090b", borderRight: `1px solid ${line}` },
+    navbarButton: { "&[data-active]": { color: "#ffffff" } },
+    pageScrollBox: { background: "#0c0c0e" },
+    profileSectionTitle: { borderBottom: `1px solid ${line}` },
+    profileSectionPrimaryButton: { color: "#ffc56b" },
+    tableHead: { color: "#9a9aa2" },
+  },
+};
+
+/** Kinelight's own words on the Clerk cards. */
+export const clerkLocalization = {
+  signIn: { start: { title: "Sign in to Kinelight", subtitle: "Welcome back — your shows are waiting." } },
+  signUp: { start: { title: "Create your Kinelight account", subtitle: "Then activate it and sign in from the app." } },
+};
