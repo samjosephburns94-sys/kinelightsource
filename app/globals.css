@@ -4927,3 +4927,11 @@ div.mp-sec:not(.mp-sec-head):hover { background: var(--lime-soft); }
 .acts-side .ro-add button svg { flex: none; }
 .acts-side { overflow-x: hidden; }
 .lx-together { grid-template-columns: repeat(auto-fit, minmax(max(360px, calc(50% - 8px)), 1fr)); }
+/* Shows, left column: never wider than its own column, whatever is inside it (it was pushing under the running
+   order on smaller windows). It narrows a little on small windows too. */
+@media (min-width: 901px) {
+  .shows-layout:has(.acts-side) { grid-template-columns: clamp(250px, 26vw, 330px) minmax(0, 1fr); }
+  .shows-side.acts-side { width: 100%; max-width: 100%; contain: inline-size; overflow-x: hidden; position: sticky; z-index: 7; }
+  .acts-side > *, .acts-side .act-block, .acts-side .lx-row { min-width: 0; max-width: 100%; }
+  .shows-layout > .shows-main { position: relative; z-index: 1; min-width: 0; }
+}
