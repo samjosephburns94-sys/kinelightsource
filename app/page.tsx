@@ -1,6 +1,7 @@
 'use client';
 import { appAudio, runScene } from './_lumen/appAudio';
 import { applySavedZoom } from './_lumen/zoom';
+import { replayMidi } from './_lumen/midiRec';
 import { later, cancel, freezeTimers, thawTimers } from './_lumen/pauseClock';
 import { ChevronDown, Sparkles, SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Redo2, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
 import GetStarted from './_lumen/GetStarted';
@@ -1522,6 +1523,7 @@ export default function Home() {
   // Hand the timecode player what it needs to run lights, and the latest version of the loaded track.
   useLayoutEffect(() => {
     player.actions = {
+      midi: (t, v, edge) => replayMidi(t, v, edge),
       // A cue run by the timeline: its follow only matters when what comes next isn't another cue on this timeline
       // (e.g. the piece's last cue following on into the steps after it). Jumps (snap) are re-timed by afterSeek.
       cue: (id, snap) => {

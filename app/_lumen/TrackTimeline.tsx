@@ -1,4 +1,5 @@
 'use client';
+import { MidiCurve, MidiEventEdit } from './MidiLane';
 import { BoxSelect, Hand, MousePointer2, Rows3, Copy, Search, Circle, ExternalLink, MonitorPlay, Music, Pause, Play, Plus, Power, SkipBack, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLumen } from './context';
@@ -312,6 +313,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
   };
   const timeAt = (clientX: number) => { const r = scroller.current!.getBoundingClientRect(); return Math.max(0, (clientX - r.left + scroller.current!.scrollLeft - pad) / zoom); };
   const addAt = (kind: TimelineEvent['kind'], time = t) => {
+    if (kind === 'midi') { L.notify('MIDI moves are recorded: turn on REC, play the track and use your controller'); return; }
     const ref = pick[kind];
     if ((kind === 'cue' || kind === 'look' || kind === 'pyro' || kind === 'house') && (ref === '' || ref == null)) { L.notify(`Choose which ${kind === 'pyro' ? 'unit or group' : kind === 'house' ? 'house preset' : kind} to add first`); return; }
     // Pyro lane: a negative pick is a group of devices.
@@ -325,6 +327,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
     if (e.kind === 'cue') { const c = cues.find((x) => x.id === e.ref); return c ? `Q${c.number}${c.name ? ' ' + c.name : ''}` : 'Missing cue'; }
     if (e.kind === 'look') return looks.find((x) => x.id === e.ref)?.name || 'Missing look';
     if (e.kind === 'pyro') { const nm = e.group != null ? (L.show.groups.find((g) => g.id === e.group)?.name || 'Missing group') + ' (group)' : L.show.fixtures.find((f) => f.id === e.ref)?.name || 'Missing device'; return `${nm} · ${channelSummary(eventChannels(e, L.show))}`; }
+    if (e.kind === 'midi') return e.midi?.name || 'MIDI';
     if (e.kind === 'blackout') return e.on ? 'Blackout' : 'Lights up';
     if (e.kind === 'videoMap' || e.kind === 'videoWall') return `${e.kind === 'videoMap' ? 'Video map' : 'Wall'} → ${Math.round((e.level ?? 1) * 100)}%`;
     if (e.kind === 'house') { const p = L.show.house?.presets.find((x) => x.id === e.preset); return p ? `House · ${p.name} · ${e.fade ?? p.fade}s` : 'Missing house preset'; }
@@ -399,6 +402,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
   };
   /** A blackout's or effects event's pill covers its whole span: the fade in, its length and the fade out after it. */
   const evSpan = (ev: TimelineEvent) => {
+    if (ev.kind === 'midi') return Math.max(0.1, ev.duration || 0.1);
     if (ev.kind !== 'blackout' && ev.kind !== 'fxStop' && ev.kind !== 'videoMap' && ev.kind !== 'videoWall') return 0;
     const fi = ev.fadeIn ?? (ev.kind === 'blackout' ? 2 : 0), fo = ev.fadeOut ?? (ev.kind === 'blackout' ? 2 : 0);
     const len = ev.duration || (ev.kind === 'fxStop' ? 4 : 0);
@@ -574,7 +578,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
                     onPointerDown={(e) => dragEvent(e, ev)} onContextMenu={(e) => { e.stopPropagation(); eventMenu(e, ev); }} onDoubleClick={(e) => e.stopPropagation()} onFocus={() => setSel(ev.id)}
                     onKeyDown={(e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); const d = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 : 0.1); setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, time: Math.max(0, Math.round((x.time + d) * 100) / 100) } : x))); }} title={`${label(ev)} · ${smpte(ev.time, track.fps)}`}>
                     {c && len > 0 && <CueRamp cue={c} len={len} />}
-                    {evSpan(ev) > 0 ? <EventRamp ev={ev} span={evSpan(ev)} /> : ev.kind === 'pyro' && ev.duration ? <EventRamp ev={ev} span={ev.duration} /> : null}
+                    {ev.kind === 'midi' ? <MidiCurve ev={ev} /> : evSpan(ev) > 0 ? <EventRamp ev={ev} span={evSpan(ev)} /> : ev.kind === 'pyro' && ev.duration ? <EventRamp ev={ev} span={ev.duration} /> : null}
                     <span className="tl-event-label">{label(ev)}{c && (c.fade > 0 || (c.fadeDown ?? 0) > 0) ? <small> {c.fade}s</small> : null}</span>
                     {resizable(ev) && <span className="tl-resize" onPointerDown={(e) => resizeEvent(e, ev)} title="Drag to make it longer or shorter" />}
                     {c && <span className="tl-resize" onPointerDown={(e) => resizeCue(e, ev, c)} title="Drag to set the fade" />}
@@ -653,6 +657,7 @@ function EventInspector({ ev, track, options, update, remove }: { ev: TimelineEv
       <strong>{laneInfo.find((l) => l.kind === ev.kind)?.label} event</strong>
       <label>Time (s)<input type="number" step={0.01} min={0} value={ev.time} onChange={(e) => update({ time: Math.max(0, Number(e.target.value)) })} /></label>
       <span className="tc-small">{smpte(ev.time, track.fps)}</span>
+      {ev.kind === 'midi' && ev.midi && <MidiEventEdit ev={ev} update={update} />}
       {(ev.kind === 'cue' || ev.kind === 'look') && <label>{ev.kind === 'cue' ? 'Cue' : 'Look'}<select value={ev.ref ?? ''} onChange={(e) => update({ ref: Number(e.target.value) })}>{options[ev.kind].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       {ev.kind === 'pyro' && <label>Device or group<select value={ev.group != null ? -ev.group : ev.ref ?? ''} onChange={(e) => { const v = Number(e.target.value); update(v < 0 ? { group: -v, ref: undefined, fire: undefined } : { ref: v, group: undefined, fire: undefined }); }}>{options.pyro.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       {ev.kind === 'follow' && <><p className="muted-note">{followSummary(ev.spots, (id) => tracker.groups.find((g) => g.id === id)?.name || 'a group')}</p><button className="mini-btn" onClick={() => update({ spots: L.show.tracking?.spots || [] })} title="Replace with who's being followed right now">Use current tracking</button></>}

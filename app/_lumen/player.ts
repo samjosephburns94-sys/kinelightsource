@@ -1,3 +1,4 @@
+import { curveAt } from './midiCurve';
 import { beatAt, beatMapOf, sectionAt } from './beats';
 import { everyFrame } from './frames';
 import { mediaUrl } from './media';
@@ -25,6 +26,8 @@ export type PlayerActions = {
   fxReset?: () => void;
   fxStop: () => void;
   pyro: (id: number, on: boolean) => void;
+  /** MIDI lane: do a recorded control again (a fader's level, or a button's press / release). */
+  midi?: (target: unknown, value: number, edge: 'press' | 'release' | null) => void;
   /** A pyro-lane event: one device or a group; pyro fires (if armed), special effects run at the event's level. */
   pyroEvent?: (e: TimelineEvent, on: boolean) => void;
   /** Video map / Video wall lanes: fade the mapping amount or the wall's opacity to `to` (0..1) over `secs`. */
@@ -264,6 +267,7 @@ export class ShowPlayer {
       // The lights' clock: the track's, moved by the lights timing.
       const tl = t - this.lightsLate();
       if (tl >= this.last) for (const e of eventsBetween(this.liveEvents, this.last, tl)) { if (e.kind === 'pyro' && e.time <= this.pyroAfter) continue; this.fire(e); }
+      this.automate(tl, this.last);
       this.last = tl;
       // An analysed track: the show tempo is kept on the track's own beats.
       // Where the track has no BPM (no music, or no steady beat) the tempo is left where it was.
@@ -422,8 +426,33 @@ export class ShowPlayer {
     this.actions?.tempo(tr.bpm, performance.now() - (this.media.currentTime - this.lightsLate() - (tr.beatOffset || 0)) * 1000, true);
   }
 
+  /** The level each recorded fader move was last set to (so it's only sent when it changes). */
+  private midiLevels = new Map<number, number>();
+  /**
+   * MIDI lane, every frame: a recorded fader move that the playhead is inside sets its control to the level of its
+   * curve there; one the playhead has just gone past is left at its last level.
+   */
+  private automate(tl: number, prev: number) {
+    const a = this.actions; if (!a?.midi || !this.track) return;
+    for (const e of this.liveEvents) {
+      const pts = e.kind === 'midi' ? e.midi?.pts : undefined;
+      if (!pts?.length) continue;
+      const end = e.time + pts.at(-1)![0];
+      let v: number | null = null;
+      if (tl >= e.time && tl <= end) v = curveAt(pts, tl - e.time);
+      else if (prev < end && tl > end && prev >= e.time - 0.5) v = pts.at(-1)![1];
+      if (v == null) continue;
+      v = Math.round(v * 1000) / 1000;
+      if (this.midiLevels.get(e.id) === v) continue;
+      this.midiLevels.set(e.id, v);
+      a.midi(e.midi!.target, v, null);
+    }
+  }
+
   private fire(e: TimelineEvent) {
     const a = this.actions; if (!a) return;
+    // MIDI lane: a recorded button press (a fader's move is done frame by frame in automate).
+    if (e.kind === 'midi' && e.midi?.press && a.midi) { const t = e.midi.target; a.midi(t, 1, 'press'); this.after(Math.max(0.05, e.duration || 0.1) * 1000, () => a.midi!(t, 0, 'release')); }
     if (e.kind === 'cue' && e.ref != null) a.cue(e.ref);
     if (e.kind === 'look' && e.ref != null) a.look(e.ref);
     // Events with a length (drag their end on the timeline) undo themselves when it runs out.

@@ -92,5 +92,6 @@ export const laneInfo: { kind: TimelineEvent['kind']; label: string; hint: strin
   { kind: 'fxStop', label: 'Effects', hint: 'Pause, stop, slow down or speed up the running effects — choose which, then add' },
   { kind: 'blackout', label: 'Blackout', hint: 'Blackout on or off' },
   { kind: 'follow', label: 'Tracking', hint: 'Which lights follow which dancers (or groups) from here on — recorded with REC when you put lights on someone' },
+  { kind: 'midi', label: 'MIDI', hint: 'Your MIDI controller, Stream Deck or APC, recorded: turn on REC, play the track and use the faders and buttons — each move lands here and plays back the same way every time. Click one to edit its curve; record over it to redo it' },
   { kind: 'pyro', label: 'Pyro & SFX', hint: 'Choose a unit or a group, add it, then click it to choose which channels fire and for how long. Pyro only fires if armed at that moment' },
 ];

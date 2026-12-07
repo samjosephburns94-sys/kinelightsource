@@ -13,6 +13,9 @@ import type { Kinelight } from './context';
 import { outputs } from './outputs';
 import { appAudio, fromSendId, KINELIGHT } from './appAudio';
 import { player } from './player';
+import { captureMidi, setMidiReplayer } from './midiRec';
+/** True while the timeline is playing a recorded control back (so it isn't recorded again). */
+let replaying = false;
 import { PANELS, togglePanel } from './panels';
 import { houseGo, houseOf, housePreset } from './house';
 import { editFixtures, getHsv, setColor, setIntensity } from './prog';
@@ -285,6 +288,8 @@ export function hwFader(L: Kinelight, key: string, x: MidiTarget, value: number)
 export const overrideKey = (x: Extract<MidiTarget, { t: 'lookFader' | 'override' }>) => (x.t === 'lookFader' ? `look:${x.id}` : `over:${JSON.stringify([x.groups, x.fixtures || [], x.spec])}`);
 
 export function perform(L: Kinelight, x: MidiTarget, value: number, edge: 'press' | 'release' | null) {
+  // REC on and the track playing: what the operator does is written on the piece's MIDI lane (midiRec.ts).
+  if (!replaying) captureMidi(L, x, value, edge, targetLabel);
   const press = edge === 'press';
   switch (x.t) {
     case 'lookFader': case 'override': {
@@ -377,6 +382,13 @@ export function perform(L: Kinelight, x: MidiTarget, value: number, edge: 'press
 }
 
 export function useMidi(ref: React.MutableRefObject<Kinelight>) {
+  // The timeline plays recorded controls back through here, with the show as it is now.
+  useEffect(() => {
+    setMidiReplayer((t, v, edge) => { replaying = true; try { perform(ref.current, t, v, edge); } finally { replaying = false; } });
+    // For tests and the console: do a control as if it came from the controller.
+    (window as unknown as { lumenMidiPerform?: unknown }).lumenMidiPerform = (t: MidiTarget, v: number, edge: 'press' | 'release' | null = null) => perform(ref.current, t, v, edge);
+    return () => setMidiReplayer(null);
+  }, [ref]);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('screen')) return; // second screens don't take MIDI
     midi.maps = load();
