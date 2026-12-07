@@ -11,7 +11,7 @@ export type PlayerActions = {
   /** Scrubbed to before the timeline's first cue: go to the state before it. */
   before?: (firstCueId: number) => void;
   /** Every piece starts from a blackout: before its first cue the stage is dark (no cue, no effects). */
-  dark?: (o?: { firstCue?: number; keep?: boolean; snap?: boolean }) => void;
+  dark?: (o?: { firstCue?: number; keep?: boolean; snap?: boolean; /** A piece just loaded: its first cue, so the dark lights get ready for it (move in black). */ ready?: number }) => void;
   /** A piece's track played to the end (for its follow: go on to the next by itself). */
   ended?: (track: Track) => void;
   /** The playhead jumped (a skip): re-time whatever is counting down from the track. */
@@ -149,7 +149,7 @@ export class ShowPlayer {
 
   /** Load a piece. `dark`: loading it between pieces (playhead at the start) puts the stage in its starting blackout. */
   async load(track: Track, opts: { dark?: boolean; loop?: boolean } = {}) {
-    if (opts.dark && this.track?.id !== track.id) this.actions?.dark?.({ keep: true, snap: true });
+    if (opts.dark && this.track?.id !== track.id) this.actions?.dark?.({ keep: true, snap: true, ready: firstCueOf(track) });
     const key = `${track.audio?.mediaId || ''}|${track.video?.mediaId || ''}`;
     this.loop = !!opts.loop;
     // Already loaded — or being loaded right now: then this waits for that same load (so "load, then play" plays).

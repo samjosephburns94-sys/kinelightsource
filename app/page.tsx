@@ -591,7 +591,7 @@ export default function Home() {
   // don't swing or change colour as they fade up. Cues in between that leave them dark don't move them back (see play).
   // `fromIndex`: after a piece's end blackout (or loading a piece), every light is dark — get them ready for what comes
   // next from that point in the cue list (the next piece's first cue, for the lights it brings up).
-  const moveInBlack = (cueId: number | null, fromIndex?: number) => {
+  const moveInBlack = (cueId: number | null, fromIndex?: number, secs?: number) => {
     const s0 = showRef.current;
     if (s0.moveInBlack === false || engine.blackout) return;
     const list = cuesRef.current, forced = fromIndex !== undefined, i = forced ? fromIndex : list.findIndex((c) => c.id === cueId), cue = list[i];
@@ -642,7 +642,7 @@ export default function Home() {
       cueBase.current = { ...cueBase.current, prog: { ...cueBase.current.prog, levels: { ...cueBase.current.prog.levels, [f.id]: v } } };
     }
     if (!moved) return;
-    engine.startFade({ ...now, levels }, Math.max(0, s0.mibFade ?? 1.5), (p) => setProgState(p));
+    engine.startFade({ ...now, levels }, secs ?? Math.max(0, s0.mibFade ?? 1.5), (p) => setProgState(p));
   };
   const moveInBlackRef = useRef(moveInBlack); moveInBlackRef.current = moveInBlack;
   const goCue = useCallback(function run(id: number, follow = true, fromTimeline = false, snap = false) {
@@ -1540,9 +1540,19 @@ export default function Home() {
         // Once it's dark, the lights get ready for what comes next (move in black): after a piece ends, for the next
         // piece's first cue; on loading a piece, for its first cue. Only if nothing has been run meanwhile.
         const list0 = cuesRef.current;
-        const from = !o.keep && o.firstCue != null ? list0.findIndex((c) => c.id === o.firstCue) - 1 : list0.findIndex((c) => c.id === currentCueRef.current);
-        const was = !o.keep && o.firstCue != null ? (from >= 0 ? list0[from].id : null) : currentCueRef.current;
-        const preload = () => { cueTimers.current.push(later(() => { if (currentCueRef.current === was && from >= -1) moveInBlackRef.current(null, from); }, 400)); };
+        // A piece loaded by hand (o.ready: its first cue): get ready for that cue, wherever the cue list is.
+        const readyAt = o.ready != null ? list0.findIndex((c) => c.id === o.ready) : -1;
+        const from = readyAt >= 0 ? readyAt - 1 : !o.keep && o.firstCue != null ? list0.findIndex((c) => c.id === o.firstCue) - 1 : list0.findIndex((c) => c.id === currentCueRef.current);
+        const was = readyAt < 0 && !o.keep && o.firstCue != null ? (from >= 0 ? list0[from].id : null) : currentCueRef.current;
+        // Loading a piece: the stage is already dark, so every light that can be got ready is put on its first cue's
+        // colour, position and beam at once — nobody can see it, and GO (or the timeline's first cue, a moment into the
+        // track) then only has to fade the lights up, with nothing left to swing or change colour on the way.
+        // After a piece's end, they move over the usual Move in black time once the stage has gone dark.
+        const preload = () => {
+          // (A moment later: the cue position for the new piece has to be set first.)
+          if (!o.keep || readyAt >= 0) { cueTimers.current.push(later(() => { if (currentCueRef.current === was && from >= -1) moveInBlackRef.current(null, from, 0); }, 60)); return; }
+          cueTimers.current.push(later(() => { if (currentCueRef.current === was && from >= -1) moveInBlackRef.current(null, from); }, 400));
+        };
         // The end of a piece: its effects stop where they are and the lights fade out as they are (effects still
         // chasing, or fading out on their own, made lights blink as they went dark); once dark, the effects go.
         const fading = o.keep && !o.snap, fxNow = engine.effects;
