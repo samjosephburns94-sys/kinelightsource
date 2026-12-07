@@ -1,7 +1,8 @@
 'use client';
-import { appAudio } from './_lumen/appAudio';
+import { appAudio, runScene } from './_lumen/appAudio';
+import { applySavedZoom } from './_lumen/zoom';
 import { later, cancel, freezeTimers, thawTimers } from './_lumen/pauseClock';
-import { SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Moon, Redo2, Sun, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
+import { ChevronDown, Sparkles, SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Redo2, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
 import GetStarted from './_lumen/GetStarted';
 import SecondScreen from './_lumen/SecondScreen';
 import { watchKeyHints } from './_lumen/keyHints';
@@ -149,9 +150,20 @@ const blindEngine = new Engine();
 if (typeof window !== 'undefined') (window as unknown as { lumenEngine: Engine }).lumenEngine = engine;
 
 const nav: [ViewKey, string, typeof Box][] = [
-  ['control', 'Control', SlidersHorizontal], ['busk', 'Busk', Grid2x2], ['cues', 'Shows', ListOrdered], ['cuelist', 'Cues', ListChecks], ['media', 'Media', Clapperboard], ['videomap', 'Video mapping', MonitorPlay], ['stage', 'Stage', Box], ['patch', 'Fixtures', Boxes], ['inuse', 'Fixtures in use', Layers], ['library', 'Library', Library],
-  ['groups', 'Groups', Users], ['looks', 'Looks', Eye], ['midi', 'MIDI & controllers', Gamepad2], ['mixer', 'Sound mixer', SlidersVertical], ['sfx', 'Pyro & SFX', Flame], ['house', 'House lights', LampCeiling], ['tracking', 'Camera tracking', Camera], ['network', 'Output', Activity], ['monitor', 'Network', Radar], ['disk', 'Disk', HardDrive], ['settings', 'Settings', Settings],
+  ['control', 'Control', SlidersHorizontal], ['busk', 'Busk', Grid2x2], ['cues', 'Shows', ListOrdered], ['cuelist', 'Cues', ListChecks], ['media', 'Media', Clapperboard], ['looks', 'Looks', Eye], ['stage', 'Stage', Box],
+  ['patch', 'Fixtures', Boxes], ['inuse', 'Fixtures in use', Layers], ['library', 'Library', Library], ['groups', 'Groups', Users],
+  ['mixer', 'Sound mixer', SlidersVertical], ['midi', 'MIDI & controllers', Gamepad2],
+  ['videomap', 'Video mapping', MonitorPlay], ['sfx', 'Pyro & SFX', Flame], ['house', 'House lights', LampCeiling], ['tracking', 'Camera tracking', Camera],
+  ['network', 'Output', Activity], ['monitor', 'Network', Radar], ['disk', 'Disk', HardDrive], ['settings', 'Settings', Settings],
 ];
+/** The side bar: the main screens on their own, the rest in groups that open underneath (one at a time). */
+type RailGroup = { group: string; label: string; icon: typeof Box; items: ViewKey[] };
+const railGroups: RailGroup[] = [
+  { group: 'patch', label: 'Patch', icon: Boxes, items: ['patch', 'inuse', 'library', 'groups'] },
+  { group: 'extras', label: 'Extras', icon: Sparkles, items: ['videomap', 'sfx', 'house', 'tracking'] },
+  { group: 'net', label: 'Network', icon: Radar, items: ['network', 'monitor'] },
+];
+const railOrder: (ViewKey | RailGroup)[] = ['control', 'busk', 'cues', 'cuelist', 'media', 'looks', 'stage', railGroups[0], 'mixer', 'midi', railGroups[1], railGroups[2], 'disk', 'settings'];
 
 /** The keys that work on each screen (shown under the top bar while Shortcuts is on). */
 const everywhere: [string, string][] = [['Space', 'GO'], ['⇧Space', 'Back'], ['J', 'Go to cue number'], ['B', 'Blackout'], ['Q / ⇧Q', 'Record / update cue'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['L', 'Looks (R records)'], ['T', 'Tap tempo'], ['P', 'Play / pause track'], ['⌥1–0', 'Screens'], ['⌘K', 'Search'], ['Right-click', 'Menu for what you click'], ['?', 'All keys']];
@@ -163,7 +175,7 @@ const onScreen: Partial<Record<ViewKey, [string, string][]>> = {
   sfx: [['B', 'Blackout (pyro stays safe)']],
 };
 /** Short names for the side bar, where space is tight. */
-const railLabel: Partial<Record<ViewKey, string>> = { midi: 'MIDI', mixer: 'Mixer', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map' };
+const railLabel: Partial<Record<ViewKey, string>> = { midi: 'MIDI', mixer: 'Mixer', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map', sfx: 'Pyro & SFX', network: 'Output', monitor: 'Network' };
 const navLabel = (v: ViewKey) => (v === 'start' ? 'Get started' : v === 'account' ? 'Account' : nav.find((n) => n[0] === v)?.[1] || v);
 /**
  * Screens that belong to Kinelight Pro: locked (with Upgrade) on a plan that doesn't include them. 'core' screens are
@@ -215,12 +227,10 @@ export default function Home() {
   const [outputBlocked, setOutputBlocked] = useState(false);
   // Light or dark, for the whole app (remembered in this browser).
   const [theme, setThemeState] = useState<'dark' | 'light'>('dark');
-  useEffect(() => { try { if (localStorage.getItem('lumen-theme') === 'light') setThemeState('light'); } catch { /* ignore */ } }, []);
+  // Dark only (light mode is gone): an old saved 'light' is ignored.
   // Stage and Control are always dark (the beams and faders read best there); Busk has its own light/dark switch
   // (top right); everywhere else follows the light/dark choice, which is remembered.
-  const [buskTheme, setBuskThemeState] = useState<'dark' | 'light'>('dark');
-  useEffect(() => { try { if (localStorage.getItem('lumen-busk-theme') === 'light') setBuskThemeState('light'); } catch { /* ignore */ } }, []);
-  const setBuskTheme = useCallback((t: 'dark' | 'light') => { setBuskThemeState(t); try { localStorage.setItem('lumen-busk-theme', t); } catch { /* ignore */ } }, []);
+  const [buskTheme] = useState<'dark' | 'light'>('dark');
   const forcedDark = view === 'stage' || view === 'control';
   const shownTheme = forcedDark ? 'dark' : view === 'busk' ? buskTheme : theme;
   useEffect(() => { document.documentElement.dataset.theme = shownTheme; }, [shownTheme]);
@@ -240,7 +250,7 @@ export default function Home() {
   useEffect(() => { try { if (localStorage.getItem('lumen-show-keys') === '1') setShowKeys(true); } catch { /* ignore */ } }, []);
   useEffect(() => (showKeys ? watchKeyHints() : undefined), [showKeys]);
   const toggleKeys = () => setShowKeys((v) => { try { localStorage.setItem('lumen-show-keys', v ? '0' : '1'); } catch { /* ignore */ } return !v; });
-  const setTheme = useCallback((t: 'dark' | 'light') => { setThemeState(t); try { localStorage.setItem('lumen-theme', t); } catch { /* ignore */ } }, []);
+  const setTheme = useCallback(() => { setThemeState('dark'); try { localStorage.setItem('lumen-theme', 'dark'); } catch { /* ignore */ } }, []);
   useEffect(() => { engine.onBlocked = setOutputBlocked; return () => { engine.onBlocked = undefined; }; }, []);
   const [networkForm, setNetworkForm] = useState<NetworkForm>(defaultNetwork);
   const [history, setHistory] = useState<{ ping: number | null; frames: number; time: number }[]>([]);
@@ -280,6 +290,10 @@ export default function Home() {
     const networkLoaded = useRef(false);
   const confirmDelete = useRef(0);
   const [help, setHelp] = useState(false);
+  /** Side bar groups: the one opened by hand (for the screen it was opened on), else the one the screen is in. */
+  const [railPick, setRailPick] = useState<{ g: string; v: ViewKey } | null>(null);
+  const railOpen = railPick && railPick.v === view ? railPick.g : null;
+  const setRailOpen = (g: string) => setRailPick({ g, v: view });
   // The right-click menu: things open it with their own items (L.openMenu); anywhere else gets the general menu.
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [fixtureWin, setFixtureWin] = useState<number | null>(null);
@@ -387,6 +401,7 @@ export default function Home() {
       } catch (e) { notify(e instanceof Error ? e.message : `${name} isn't a Kinelight show file`); }
     });
     appAudio.start(); // so MIDI faders know the app-audio routes
+    applySavedZoom();
     fetch(`${bridgeBase()}/fixtures`).then((r) => { if (!r.ok) throw Error(); return r.json(); }).catch(() => fetch('fixture-index.json').then((r) => r.json())).then((p) => setProfiles(p as Profile[])).catch(() => setProfiles([]));
     refreshStatus();
     const timer = setInterval(refreshStatus, 5000);
@@ -751,6 +766,13 @@ export default function Home() {
       return;
     }
     if (lx.kind === 'break') return;
+    if (lx.kind === 'mixer') {
+      // The Sound mixer's faders fade to the step's levels.
+      if (!lx.mixer || !Object.keys(lx.mixer.levels).length) { notify('Set the levels for this Mixer step first (Edit)'); return; }
+      const r = runScene(lx.mixer);
+      notify(r.count ? `Mixer → ${lx.note || 'new levels'} over ${lx.mixer.secs} s${r.missing.length ? ` (not on this Mac’s mixer: ${r.missing.slice(0, 3).join(', ')})` : ''}` : 'This Mac’s Sound mixer has none of this step’s feeds — check the feed names');
+      return;
+    }
     if (lx.kind === 'wait') { notify(`Waiting ${lx.wait ?? 10} s…`); return; }
     if (lx.kind === 'spotify') {
       // Spotify on this Mac, through its AppleScript (the bridge runs one fixed script).
@@ -806,7 +828,7 @@ export default function Home() {
   // What the running order is doing, for the GO panel and the progress fills on the Shows screen.
   const [roRun, setRoRun] = useState<RoRun | null>(null);
   const stepLenRef = useRef<(lx: LxChange) => number>(() => 0);
-  const stepLen = (lx: LxChange, start = Date.now()) => lx.kind === 'fade' ? fadeSecs(lx) : lx.kind === 'spotify' ? spotifySecs(lx) : lx.kind === 'timer' ? timerSecs(lx, start) : lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? lx.fade ?? showRef.current.house?.presets?.find((p) => p.id === lx.preset)?.fade ?? 0 : lx.kind === 'audio' || lx.kind === 'video' ? lxLen(lx) : 0;
+  const stepLen = (lx: LxChange, start = Date.now()) => (lx.kind === 'fade' || lx.kind === 'mixer') ? fadeSecs(lx) : lx.kind === 'spotify' ? spotifySecs(lx) : lx.kind === 'timer' ? timerSecs(lx, start) : lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? lx.fade ?? showRef.current.house?.presets?.find((p) => p.id === lx.preset)?.fade ?? 0 : lx.kind === 'audio' || lx.kind === 'video' ? lxLen(lx) : 0;
   useEffect(() => { stepLenRef.current = stepLen; });
   const startStep = (lx: LxChange, offset = 0) => setRoRun({ lxId: lx.id, pieceId: null, at: Date.now() - offset * 1000, len: stepLen(lx, Date.now() - offset * 1000), nextAt: null, nextLen: 0 });
   const roRunRef = useRef<RoRun | null>(null); const roRunWall = useRef(0); useEffect(() => { roRunRef.current = roRun; roRunWall.current = Date.now(); }, [roRun]);
@@ -2092,7 +2114,19 @@ export default function Home() {
       <main className={'app-shell' + (showKeys ? ' show-keys' : '')}>
         <aside className="rail">
           <div className="brand-mark" title="Kinelight"><Zap size={18} /><span>Kinelight</span></div>
-          <nav>{nav.map(([key, label, Icon], i) => { const locked = !!viewFeature[key] && !!licence && !licence.can(viewFeature[key]!); return <button key={key} className={'rail-item' + (view === key ? ' active' : '') + (locked ? ' locked' : '')} onClick={() => setView(key)} aria-label={locked ? `${label} (Kinelight Pro)` : label} aria-current={view === key ? 'page' : undefined} title={`${label}${locked ? ' — Kinelight Pro' : ''}${i < 10 ? ` (⌥${(i + 1) % 10})` : ''}`}><Icon size={18} />{locked && <Lock size={10} className="rail-lock" />}<span>{railLabel[key] || label}</span></button>; })}</nav>
+          <nav>{railOrder.map((entry) => {
+            const item = (key: ViewKey, sub = false) => {
+              const n = nav.find((x) => x[0] === key)!, [, label, Icon] = n, i = nav.indexOf(n);
+              const locked = !!viewFeature[key] && !!licence && !licence.can(viewFeature[key]!);
+              return <button key={key} className={'rail-item' + (sub ? ' rail-sub' : '') + (view === key ? ' active' : '') + (locked ? ' locked' : '')} onClick={() => setView(key)} aria-label={locked ? `${label} (Kinelight Pro)` : label} aria-current={view === key ? 'page' : undefined} title={`${label}${locked ? ' — Kinelight Pro' : ''}${i < 10 ? ` (⌥${(i + 1) % 10})` : ''}`}><Icon size={sub ? 15 : 18} />{locked && <Lock size={10} className="rail-lock" />}<span>{railLabel[key] || label}</span></button>;
+            };
+            if (typeof entry === 'string') return item(entry);
+            const g = entry, Icon = g.icon, here = g.items.includes(view), open = railOpen === g.group || (railOpen == null && here);
+            return <div key={g.group} className={'rail-group' + (open ? ' open' : '') + (here ? ' here' : '')}>
+              <button className={'rail-item rail-head' + (here && !open ? ' active' : '')} onClick={() => setRailOpen(open ? '' : g.group)} aria-expanded={open} title={`${g.label}: ${g.items.map((k) => navLabel(k)).join(', ')}`}><Icon size={18} /><span>{g.label}<ChevronDown size={10} className="rail-chev" /></span></button>
+              {open && g.items.map((k) => item(k, true))}
+            </div>;
+          })}</nav>
           <button className="rail-item rail-help" onClick={() => setHelp(true)} aria-label="Keyboard shortcuts"><Keyboard size={17} /><span>Keys</span></button>
           <button className="rail-item rail-k" onClick={() => setPalette(true)} aria-label="Command palette"><Command size={17} /><span>⌘K</span></button>
           <button className={'rail-item rail-acct' + (view === 'account' ? ' active' : '')} onClick={() => setView('account')} aria-label="Account" aria-current={view === 'account' ? 'page' : undefined} title={licence?.status?.valid ? `Account — ${licence.status.plan || 'Kinelight'}` : 'Account — sign in'}><CircleUserRound size={18} /><i className={'acct-dot ' + (licence?.status?.valid ? 'ok' : 'warn')} /><span>Account</span></button>
@@ -2134,7 +2168,7 @@ export default function Home() {
               <button className={'blind-btn' + (blind ? ' on' : '')} onClick={() => { setBlind(!blind); notify(blind ? 'Blind off — the stage shows the lights again (blind changes not recorded are gone)' : 'Blind on — change and record anything; the lights stay as they are'); }} aria-pressed={blind} title="Blind — edit and record without the lights changing"><EyeOff size={15} /><span>Blind</span></button>
               <button className={'keys-btn' + (showKeys ? ' on' : '')} onClick={toggleKeys} aria-pressed={showKeys} title={showKeys ? 'Hide keyboard shortcuts on buttons' : 'Show keyboard shortcuts on buttons'}><Keyboard size={15} /><span>Shortcuts</span></button>
               <button className={'theme-btn' + (contrast ? ' on' : '')} onClick={() => setContrast(!contrast)} aria-pressed={contrast} aria-label={contrast ? 'Turn high contrast off' : 'Turn high contrast on'} title={contrast ? 'High contrast: on' : 'High contrast — grey and thin text becomes white and bolder'}><Contrast size={15} /></button>
-              <button className={'theme-btn' + (forcedDark ? ' locked' : '')} disabled={forcedDark} onClick={() => { if (view === 'busk') setBuskTheme(buskTheme === 'dark' ? 'light' : 'dark'); else setTheme(theme === 'dark' ? 'light' : 'dark'); }} aria-label={shownTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={forcedDark ? `${view === 'stage' ? 'Stage' : 'Control'} is always dark` : view === 'busk' ? (buskTheme === 'dark' ? 'Busk in light mode' : 'Busk in dark mode') : theme === 'dark' ? 'Light mode' : 'Dark mode'}>{shownTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button>
+              {/* Dark only: no light / dark switch. */}
               <button className="palette-btn" onClick={() => setPalette(true)} title="Search everything (⌘K)"><Command size={14} />K</button>
             </div>
           </header>

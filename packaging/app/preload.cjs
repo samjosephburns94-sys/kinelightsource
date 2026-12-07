@@ -1,8 +1,11 @@
 // Kinelight for Mac: the one thing the page can ask the app for — shows opened from Finder.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 contextBridge.exposeInMainWorld('kinelight', {
   mac: true,
+  /** Settings › Appearance › Zoom: the size of everything in the window (1 = 100%). */
+  setZoom: (f) => { const n = Number(f); if (n >= 0.5 && n <= 2) webFrame.setZoomFactor(n); },
+  getZoom: () => webFrame.getZoomFactor(),
   /** Every display connected to this Mac (for the video output). */
   displays: () => ipcRenderer.invoke('kinelight:displays'),
   /** First-time setup: what macOS allows ({ microphone, camera }), ask for one, or open its page in System Settings. */

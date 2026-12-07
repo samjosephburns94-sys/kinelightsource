@@ -248,7 +248,10 @@ export type Act = { id: number; name: string; tracks: Track[] };
  * before the first act, the interval before the others), after a piece, or in the post-show (`actId` POST_SHOW), and goes to a house preset — by hand, or by itself with the next piece's first cue (`auto`).
  */
 export type LxChange = {
-  id: number; actId: number; after: number | null; kind: 'house' | 'audio' | 'video' | 'wait' | 'break' | 'timer' | 'spotify' | 'fade';
+  id: number; actId: number; after: number | null; kind: 'house' | 'audio' | 'video' | 'wait' | 'break' | 'timer' | 'spotify' | 'fade' | 'mixer';
+  /** Mixer: the Sound mixer's faders it fades to, over `secs`. Keys name the feed and what's in it, so they work on any
+   *  Mac with the same feeds: "Foyer::show" (Kinelight's sound), "Foyer::com.spotify.client" (an app), "Foyer::master".
+   *  Values 0–1. `mutes`: feeds it mutes (true) or unmutes (false). Faders not listed are left as they are. */ mixer?: { levels: Record<string, number>; mutes?: Record<string, boolean>; secs: number };
   /** Fade: which line it fades (`lx:<step id>` or `p:<piece id>`), what (its sound, its picture — the video on the wall and the screen output — both, or the house lights), to what level
    *  (0–100 %), over how long, and whether to stop it at the end (a fade to silence, or to black). */ fadeOf?: { ref?: string; what: 'sound' | 'house' | 'video' | 'both'; to: number; secs: number; stop?: boolean };
   /** Spotify (macOS, through its AppleScript): what to do, which link (playlist / album / track), and the volume and
@@ -286,7 +289,7 @@ export type Production = { id: number; name: string; acts: Act[]; tracks?: Track
 
 export type ShowState = {
   /** Settings › Running order colours: the colour of each kind of step (house, audio, video, wait). */
-  roColors?: Partial<Record<'house' | 'audio' | 'video' | 'wait' | 'break' | 'timer' | 'spotify' | 'fade', string>>;
+  roColors?: Partial<Record<'house' | 'audio' | 'video' | 'wait' | 'break' | 'timer' | 'spotify' | 'fade' | 'mixer', string>>;
   /** Spotify playlists saved on Settings › Spotify AppleScript, to pick from in the running order. */
   spotifyPlaylists?: { id: number; name: string; uri: string }[];
   /** Which Spotify app to control ("Spotify", or another copy such as "Spotify Old"). */

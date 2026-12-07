@@ -1,6 +1,7 @@
 'use client';
 import Locked from './Locked';
-import { EthernetPort, FilePlus2, Pause, Play, RotateCcw } from 'lucide-react';
+import { ChevronDown, EthernetPort, FilePlus2, FileText, Gamepad2, MonitorPlay, Palette, Pause, Play, RotateCcw, Smartphone, TrendingDown, Volume2 } from 'lucide-react';
+import { canZoom, currentZoom, setZoom, ZOOMS } from './zoom';
 import { useEffect, useRef, useState } from 'react';
 import AudioSettingsCard from './AudioSettings';
 import { defaultFadeKinds, fadeKindInfo, fadeKindsOf, type FadeKind, type FadeKinds } from './fadeKinds';
@@ -98,60 +99,79 @@ function HistoryChart({ title, suffix, values }: { title: string; suffix: string
   return <section className="history-chart"><div><strong>{title}</strong><span>{Math.round((clean.at(-1) || 0) * 10) / 10} {suffix}</span></div><div className="bars">{Array.from({ length: n }, (_, i) => { const v = clean[clean.length - n + i] || 0; return <i key={i} style={{ height: `${Math.max(3, (v / max) * 100)}%` }} />; })}</div><small>Last {Math.min(n, values.length)} seconds</small></section>;
 }
 
+/** One line until it's opened (which ones are open is remembered). */
+function Acc({ id, title, icon: Icon, summary, children, open, toggle }: { id: string; title: string; icon: typeof Palette; summary?: string; children: React.ReactNode; open: boolean; toggle: (id: string) => void }) {
+  return <section className={'acc' + (open ? ' open' : '')}>
+    <button type="button" className="acc-head" onClick={() => toggle(id)} aria-expanded={open}>
+      <Icon size={16} /><b>{title}</b>{summary && <span>{summary}</span>}<ChevronDown size={15} className="acc-chev" />
+    </button>
+    {open && <div className="acc-body">{children}</div>}
+  </section>;
+}
+const ACC_KEY = 'kinelight-settings-open';
+
 export function SettingsPage() {
   const L = useLumen();
   const { show, setShow } = L;
+  const [open, setOpen] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(ACC_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } });
+  const toggle = (id: string) => setOpen((o) => { const n = o.includes(id) ? o.filter((x) => x !== id) : [...o, id]; try { localStorage.setItem(ACC_KEY, JSON.stringify(n)); } catch { /* not kept */ } return n; });
+  const acc = (id: string, title: string, icon: typeof Palette, summary: string, body: React.ReactNode) => <Acc id={id} title={title} icon={icon} summary={summary} open={open.includes(id)} toggle={toggle}>{body}</Acc>;
+  const showName = show.shows.find((s) => s.id === show.activeShow)?.name || '';
+  const [zoom, setZoomState] = useState(() => currentZoom());
   return (
-    <div className="page">
-      <PageHead eyebrow="SETTINGS" title="Output & show" text="How this Mac sends each universe, and your show file." />
-      <section className="settings-card"><div className="settings-section"><h2>Account &amp; subscription</h2><p>Your plan, this Mac (main or backup) and your other Mac are on the <b>Account</b> tab, at the bottom of the side bar.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('account')}>Open Account</Button></div></div></section>
-
-      <section className="settings-card"><div className="settings-section"><h2>Appearance</h2><p>Light or dark, remembered for next time. Stage and Control are always dark so the beams and faders show up; Busk has its own light/dark switch at the top right.</p>
-        <div className="protocol-cards">
-          <button className={L.theme === 'dark' ? 'active' : ''} onClick={() => L.setTheme('dark')}><strong>Dark</strong><span>Best in a dark venue</span></button>
-          <button className={L.theme === 'light' ? 'active' : ''} onClick={() => L.setTheme('light')}><strong>Light</strong><span>Easier in daylight and the office</span></button>
-        </div></div>
-        <AppearanceExtras />
-        <div className="settings-section"><h2>Running order colours</h2><p>The colour of each kind of step in the running order on the Shows screen, the cue sheet and the phone.</p>
-          <div className="ro-colors">{(Object.keys(RO_DEFAULT) as RoKind[]).map((k) => <label key={k} className="ro-color">
-            <input type="color" value={roColor(show, k)} onChange={(e) => setShow((s) => ({ ...s, roColors: { ...(s.roColors || {}), [k]: e.target.value } }))} />
-            <span className="ro-color-pill" style={{ background: roColor(show, k), color: inkFor(roColor(show, k)) }}>{RO_NAMES[k]}</span>
-          </label>)}
-            {show.roColors && Object.keys(show.roColors).length > 0 && <Button size="sm" variant="ghost" onClick={() => setShow((s) => ({ ...s, roColors: undefined }))}><RotateCcw size={13} />Reset colours</Button>}
-          </div></div>
-        <Locked feature="spotify" inline><SpotifySettings /></Locked>
-      </section>
-
-      <section className="settings-card"><div className="settings-section"><h2>Output</h2><p>Nodes, universes, Art-Net and sACN are set up on the Output screen.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('network')}>Open Output</Button><Button variant="ghost" onClick={() => L.go('start')}>Setup checklist</Button></div></div></section>
-
-      <OutputsCard part="sound" />
-      <AppAudioCard />
-      <section className="settings-card"><div className="settings-section"><h2>Screen output</h2><p>The video output, second screens and lights coloured by the video are on the Video mapping screen.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('videomap')}>Open Video mapping</Button></div></div></section>
-
-      <Locked feature="phone_remote" inline><PhoneRemoteCard /></Locked>
-
-      <section className="settings-card"><div className="settings-section"><h2>MIDI, Stream Deck & OSC</h2><p>Controllers have their own page now: the controller picture, what every control does, and editing them.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('midi')}>Open MIDI & controllers</Button></div></div></section>
-
-      <FadeKindsCard />
-
-      <AudioSettingsCard />
-
-      <section className="settings-card">
-        <div className="settings-section"><h2>Show</h2><p>Saving, opening, downloading, saved versions, backups and Collate are on the <b>Disk</b> tab.</p>
-          <div className="field-grid two">
-            <label>Show name<input value={show.shows.find((s) => s.id === show.activeShow)?.name || ''} onChange={(e) => setShow((s) => ({ ...s, shows: s.shows.map((x) => (x.id === s.activeShow ? { ...x, name: e.target.value } : x)) }))} /></label>
+    <div className="page settings-page">
+      <PageHead eyebrow="SETTINGS" title="Settings" />
+      <div className="acc-list">
+        {acc('look', 'Appearance', Palette, `Zoom ${Math.round(zoom * 100)}%`, <>
+          <div className="settings-section"><h2>Zoom</h2>
+            {canZoom() ? <div className="zoom-row" role="group" aria-label="Zoom">
+              {ZOOMS.map((z) => <button key={z} className={Math.abs(z - zoom) < 0.001 ? 'on' : ''} onClick={() => { setZoom(z); setZoomState(z); }}>{Math.round(z * 100)}%</button>)}
+            </div> : <p className="muted-note">In a browser, use ⌘+ and ⌘− to zoom.</p>}
           </div>
-          <div className="button-row"><Button onClick={() => L.go('disk')}>Open Disk</Button></div>
-        </div>
-        {hasPermissionsSetup() && <div className="settings-section"><h2>This Mac</h2><p>Network, sound devices, camera and the other things macOS asks about.</p><div className="button-row"><Button variant="outline" onClick={openPermissions}>Mac permissions…</Button></div></div>}
-        <DemoShows confirm={confirmReset} />
-        <div className="settings-section"><h2>Start over</h2><p>Download a backup first — these replace the current show.</p>
+          <AppearanceExtras />
+          <div className="settings-section"><h2>Running order colours</h2>
+            <div className="ro-colors">{(Object.keys(RO_DEFAULT) as RoKind[]).map((k) => <label key={k} className="ro-color">
+              <input type="color" value={roColor(show, k)} onChange={(e) => setShow((s) => ({ ...s, roColors: { ...(s.roColors || {}), [k]: e.target.value } }))} />
+              <span className="ro-color-pill" style={{ background: roColor(show, k), color: inkFor(roColor(show, k)) }}>{RO_NAMES[k]}</span>
+            </label>)}
+              {show.roColors && Object.keys(show.roColors).length > 0 && <Button size="sm" variant="ghost" onClick={() => setShow((s) => ({ ...s, roColors: undefined }))}><RotateCcw size={13} />Reset colours</Button>}
+            </div></div>
+        </>)}
+        {acc('sound', 'Sound', Volume2, 'Output, inputs & tempo, mixer, Spotify', <>
+          <OutputsCard part="sound" />
+          <AppAudioCard />
+          <AudioSettingsCard />
+          <Locked feature="spotify" inline><SpotifySettings /></Locked>
+        </>)}
+        {acc('video', 'Video', MonitorPlay, 'Screen output, video mapping', <>
+          <OutputsCard part="screen" />
+          <div className="settings-section"><h2>Video mapping</h2><p>Second screens, the video wall and lights coloured by the video.</p><div className="button-row"><Button variant="outline" onClick={() => L.go('videomap')}>Open Video mapping</Button></div></div>
+        </>)}
+        {acc('remote', 'Phone remote', Smartphone, L.networkForm.remoteEnabled === false ? 'Off' : 'On', <Locked feature="phone_remote" inline><PhoneRemoteCard /></Locked>)}
+        {acc('fades', 'Default fades', TrendingDown, 'How fades move unless a cue says otherwise', <FadeKindsCard />)}
+        {acc('ctl', 'Controllers & output', Gamepad2, 'MIDI, Stream Deck, OSC, Art-Net / sACN', <div className="settings-section">
           <div className="button-row">
-            <Button variant="outline" onClick={() => { if (confirmReset('an empty show')) { setShow(() => emptyShow()); L.setProg(() => ({ levels: {}, vdim: {} })); L.notify('Started an empty show'); } }}><FilePlus2 size={15} />Empty show</Button>
-            <Button variant="outline" onClick={() => { if (confirmReset('the demo rig')) { setShow(() => demoShow()); L.setProg(() => ({ levels: {}, vdim: {} })); L.notify('Demo rig loaded'); } }}><RotateCcw size={15} />Load demo rig</Button>
+            <Button variant="outline" onClick={() => L.go('midi')}>MIDI &amp; controllers</Button>
+            <Button variant="outline" onClick={() => L.go('network')}>Output (Art-Net / sACN)</Button>
+            <Button variant="ghost" onClick={() => L.go('start')}>Setup checklist</Button>
           </div>
-        </div>
-      </section>
+        </div>)}
+        {acc('show', 'Show', FileText, showName || 'Name, permissions, demo shows', <>
+          <div className="settings-section">
+            <div className="field-grid two">
+              <label>Show name<input value={showName} onChange={(e) => setShow((s) => ({ ...s, shows: s.shows.map((x) => (x.id === s.activeShow ? { ...x, name: e.target.value } : x)) }))} /></label>
+            </div>
+            <div className="button-row"><Button variant="outline" onClick={() => L.go('disk')}>Open Disk</Button>{hasPermissionsSetup() && <Button variant="outline" onClick={openPermissions}>Mac permissions…</Button>}<Button variant="ghost" onClick={() => L.go('account')}>Account</Button></div>
+          </div>
+          <DemoShows confirm={confirmReset} />
+          <div className="settings-section"><h2>Start over</h2><p>Download a backup first — these replace the current show.</p>
+            <div className="button-row">
+              <Button variant="outline" onClick={() => { if (confirmReset('an empty show')) { setShow(() => emptyShow()); L.setProg(() => ({ levels: {}, vdim: {} })); L.notify('Started an empty show'); } }}><FilePlus2 size={15} />Empty show</Button>
+              <Button variant="outline" onClick={() => { if (confirmReset('the demo rig')) { setShow(() => demoShow()); L.setProg(() => ({ levels: {}, vdim: {} })); L.notify('Demo rig loaded'); } }}><RotateCcw size={15} />Load demo rig</Button>
+            </div>
+          </div>
+        </>)}
+      </div>
     </div>
   );
 }
@@ -162,12 +182,11 @@ function confirmReset(what: string) {
 
 /** Background (pure black / charcoal) and the accent colour. */
 function AppearanceExtras() {
-  const L = useLumen();
   useLookStore(look.subscribe, () => look.version, () => 0);
   const l = look.look;
   return (
-    <div className="settings-section"><h2>Colours</h2><p>A pure black background with white highlights, or pick your own accent colour. The iPad follows it.</p>
-      {L.theme === 'dark' && <div className="protocol-cards">
+    <div className="settings-section"><h2>Colours</h2>
+      {<div className="protocol-cards">
         <button className={l.bg === 'black' ? 'active' : ''} onClick={() => look.set({ bg: 'black' })}><strong>Black</strong><span>Pure black — best in the dark</span></button>
         <button className={l.bg === 'charcoal' ? 'active' : ''} onClick={() => look.set({ bg: 'charcoal' })}><strong>Charcoal</strong><span>The original dark grey</span></button>
       </div>}

@@ -25,13 +25,21 @@ export function PhoneRemoteCard() {
   const save = useBridgeSave();
   const nf = L.networkForm;
   const on = nf.remoteEnabled !== false;
-  const ips = (L.status?.interfaces || []).map((i) => i.address);
+  const nets = L.status?.interfaces || [];
+  // Which network the phones are on (the Mac can be on several: venue Wi-Fi, the lighting network…).
+  const [net, setNet] = useState(() => { try { return localStorage.getItem('kinelight-remote-net') || ''; } catch { return ''; } });
+  const pickNet = (a: string) => { setNet(a); try { localStorage.setItem('kinelight-remote-net', a); } catch { /* not kept */ } };
+  const chosen = nets.find((i) => i.address === net) || nets[0];
+  const ips = chosen ? [chosen.address] : [];
   return (
     <section className="settings-card">
       <div className="settings-section"><h2><Smartphone size={16} /> Phone remote</h2>
-        <p>Run the show from an iPhone or any phone on the same Wi-Fi: GO, Back, Blackout, the faders, cues and looks.</p>
+        <p className="muted-note">GO, Back, Blackout, faders, cues and looks from a phone or iPad on the same network.</p>
         <label className="toggle-row"><input type="checkbox" checked={on} onChange={(e) => save({ remoteEnabled: e.target.checked })} /><span><strong>Allow phones to connect</strong><small>Anyone on this network with the address can use it — add a PIN to keep it to your crew</small></span></label>
         {on && <>
+          {nets.length > 1 && <label className="remote-net">Network<select value={chosen?.address || ''} onChange={(e) => pickNet(e.target.value)}>
+            {nets.map((i) => <option key={i.address} value={i.address}>{i.name} — {i.address}</option>)}
+          </select></label>}
           <div className="remote-urls">
             {ips.length ? ips.map((ip) => <div key={ip}><div className="remote-url"><span>Open on the phone</span><strong>http://{ip}:8787/remote</strong></div><div className="remote-url"><span>iPad app (Safari › Share › Add to Home Screen)</span><strong>http://{ip}:8787/ipad</strong></div></div>)
               : <p className="muted-note">Restart Kinelight to see the address.</p>}

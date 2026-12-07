@@ -9,12 +9,12 @@ import type { Cue, LxChange, Production, ShowState } from './types';
 export type RoKind = LxChange['kind'];
 /** What the running order is doing right now: the step running (or the piece that just ended) and a pending auto GO. Times are Date.now() ms. */
 export type RoRun = { lxId: number | null; pieceId: number | null; at: number; len: number; nextAt: number | null; nextLen: number; /** A piece's Follow counting down after the piece has played to its end. */ ended?: boolean };
-export const RO_DEFAULT: Record<RoKind, string> = { house: '#f5b82e', audio: '#38bdf8', video: '#c084fc', wait: '#94a3b8', break: '#64748b', timer: '#2dd4bf', spotify: '#1db954', fade: '#f472b6' };
-export const RO_NAMES: Record<RoKind, string> = { house: 'House lights', audio: 'Audio playback', video: 'Video', wait: 'Wait', break: 'Break', timer: 'Timer', spotify: 'Spotify', fade: 'Fade' };
+export const RO_DEFAULT: Record<RoKind, string> = { house: '#f5b82e', audio: '#38bdf8', video: '#c084fc', wait: '#94a3b8', break: '#64748b', timer: '#2dd4bf', spotify: '#1db954', fade: '#f472b6', mixer: '#fb923c' };
+export const RO_NAMES: Record<RoKind, string> = { house: 'House lights', audio: 'Audio playback', video: 'Video', wait: 'Wait', break: 'Break', timer: 'Timer', spotify: 'Spotify', fade: 'Fade', mixer: 'Mixer' };
 /** Does this step's Follow count from when it starts? (Its own switch — and always for a looping video, which has no end.) */
 export const followsFromStart = (lx: LxChange) => lx.followEnd === false || (lx.kind === 'video' && !!lx.loop);
 /** A Fade step's length (its fade time). */
-export const fadeSecs = (lx: LxChange) => (lx.kind === 'fade' ? lx.fadeOf?.secs ?? 5 : 0);
+export const fadeSecs = (lx: LxChange) => (lx.kind === 'fade' ? lx.fadeOf?.secs ?? 5 : lx.kind === 'mixer' ? lx.mixer?.secs ?? 3 : 0);
 /** The run line a Fade step points at (`lx:<id>` / `p:<id>`), or -1. */
 export function fadeTargetLine(lines: RunLine[], ref?: string) { if (!ref) return -1; const [k, v] = ref.split(':'), id = Number(v); return lines.findIndex((l) => (k === 'lx' && l.kind === 'step' && l.lx.id === id) || (k === 'p' && ((l.kind === 'cue' && l.cue.trackId === id) || (l.kind === 'piece' && l.track.id === id)))); }
 /** What a Fade step fades, in words. */
@@ -83,6 +83,7 @@ export function stepLabel(show: ShowState, lx: LxChange) {
   if (lx.kind === 'wait') return `Wait ${lx.wait ?? 10} s${lx.note ? ` — ${lx.note}` : ''}`;
   if (lx.kind === 'fade') { const f = lx.fadeOf; return `Fade ${FADE_WHAT[f?.what ?? 'sound']} to ${f?.to ?? 0}% over ${f?.secs ?? 5} s${f?.stop && (f?.to ?? 0) === 0 ? ', then stop' : ''}${lx.note ? ` — ${lx.note}` : ''}`; }
   if (lx.kind === 'spotify') { const sp = lx.spotify, a = SPOTIFY_ACTIONS.find((x) => x.id === sp?.action); const what = !sp ? 'choose what it does' : sp.action === 'playUri' ? `play ${spotifyName(show, sp.uri)}` : sp.action === 'fadeIn' ? `play ${sp.uri ? spotifyName(show, sp.uri) : ''} and fade in to ${sp.volume ?? 80}% over ${sp.seconds ?? 5} s` : sp.action === 'fade' ? `fade to ${sp.volume ?? 30}% over ${sp.seconds ?? 5} s` : sp.action === 'fadeStop' ? `fade out over ${sp.seconds ?? 5} s and stop` : sp.action === 'volume' ? `volume ${sp.volume ?? 80}%` : sp.action === 'shuffle' ? `shuffle ${sp.on ? 'on' : 'off'}` : (a?.name || '').toLowerCase(); return `Spotify · ${what}${lx.note ? ` — ${lx.note}` : ''}`; }
+  if (lx.kind === 'mixer') { const n = Object.keys(lx.mixer?.levels || {}).length; return `Mixer · ${lx.note || (n ? `${n} fader${n === 1 ? '' : 's'}` : 'set the levels')} over ${lx.mixer?.secs ?? 3} s`; }
   if (lx.kind === 'timer') return `Timer ${lx.timerUntil ? `until ${lx.timerUntil}` : mmss(lx.timer ?? 300)}${lx.note ? ` — ${lx.note}` : ''}`;
   if (lx.kind === 'house') { const p = show.house?.presets?.find((x) => x.id === lx.preset); return `House → ${p?.name || 'no preset'}${lx.note ? ` — ${lx.note}` : ''}`; }
   const name = lx.note || lx.media?.name || 'no file chosen';
@@ -186,6 +187,7 @@ export function projectChain(show: ShowState, prod: Production | null | undefine
     if (lx.kind === 'wait') return { start, len: lx.wait ?? 10, kind: 'wait', label: `Wait ${lx.wait ?? 10} s`, color: '#ef4444', running };
     if (lx.kind === 'spotify') return { start, len: spotifySecs(lx), kind: 'spotify', label: stepLabel(show, lx), color: col, running };
     if (lx.kind === 'fade') return { start, len: fadeSecs(lx), kind: 'fade', label: stepLabel(show, lx), color: col, running };
+    if (lx.kind === 'mixer') return { start, len: fadeSecs(lx), kind: 'mixer', label: stepLabel(show, lx), color: col, running };
     if (lx.kind === 'timer') { const len = timerSecs(lx, start); return { start, len, kind: 'timer', label: `Timer ${lx.timerUntil ? `→ ${lx.timerUntil}` : mmss(len)}${lx.note ? ' · ' + lx.note : ''}`, color: col, running }; }
     // An audio / video file: its sound's waveform goes on the tracker, like a piece's.
     return { start, len: lxLen(lx), kind: lx.kind, label: lx.note || lx.media?.name || lx.kind, color: col, running, wave: lx.media ? stepPeaks.get(lx.media.mediaId) || null : null, ...(lx.kind === 'video' && lx.loop ? { loop: true } : {}) };
@@ -206,7 +208,7 @@ export function projectChain(show: ShowState, prod: Production | null | undefine
       k++;
     } else if (ln.kind === 'step') {
       const lx = ln.lx; out.push({ ...stepItem(lx, s), k });
-      after = lx.kind === 'wait' ? lx.wait ?? 10 : lx.follow == null ? null : followsFromStart(lx) ? lx.follow : lx.kind === 'timer' ? timerSecs(lx, s) + lx.follow : lx.kind === 'spotify' ? spotifySecs(lx) + lx.follow : lx.kind === 'fade' ? fadeSecs(lx) + lx.follow : lx.kind === 'house' ? lx.follow + presetFade(lx) : (lx.kind === 'audio' || lx.kind === 'video') ? (lxLen(lx)) + lx.follow : lx.follow;
+      after = lx.kind === 'wait' ? lx.wait ?? 10 : lx.follow == null ? null : followsFromStart(lx) ? lx.follow : lx.kind === 'timer' ? timerSecs(lx, s) + lx.follow : lx.kind === 'spotify' ? spotifySecs(lx) + lx.follow : (lx.kind === 'fade' || lx.kind === 'mixer') ? fadeSecs(lx) + lx.follow : lx.kind === 'house' ? lx.follow + presetFade(lx) : (lx.kind === 'audio' || lx.kind === 'video') ? (lxLen(lx)) + lx.follow : lx.follow;
       k++;
     } else {
       // A piece (from its first cue, or a piece with no cues): its whole track, then its own follow when it ends.
@@ -293,7 +295,7 @@ export function rowTimes(show: ShowState, prod: Production | null | undefined, l
     let k1 = k;
     if (ln.kind === 'step') {
       const lx = ln.lx; key = `lx${lx.id}`; fixed = lx.at;
-      len = lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? presetFade(lx) : lx.kind === 'timer' ? -1 : lx.kind === 'spotify' ? spotifySecs(lx) : lx.kind === 'fade' ? fadeSecs(lx) : lxLen(lx);
+      len = lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? presetFade(lx) : lx.kind === 'timer' ? -1 : lx.kind === 'spotify' ? spotifySecs(lx) : (lx.kind === 'fade' || lx.kind === 'mixer') ? fadeSecs(lx) : lxLen(lx);
       after = lx.kind === 'wait' ? lx.wait ?? 10 : lx.follow == null ? len : followsFromStart(lx) ? lx.follow : len + lx.follow;
       act = lx.actId === POST_SHOW ? prod.acts.length : prod.acts.findIndex((a) => a.id === lx.actId);
     } else {

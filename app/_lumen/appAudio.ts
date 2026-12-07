@@ -131,3 +131,71 @@ export const appAudio = new SoundMixer();
 /** Faders a MIDI control can have: a source in a feed is `feed × 1000 + source`. */
 export const sendId = (feed: number, source: number) => feed * 1000 + source;
 export const fromSendId = (id: number) => ({ feed: Math.floor(id / 1000), source: id % 1000 });
+
+/**
+ * A Mixer step in the running order: the faders it goes to and how long it takes. Keys name the feed and what's in it
+ * ("Foyer::show", "Foyer::com.spotify.client", "Foyer::master"), so a show works on any Mac whose mixer has the same
+ * feed names. Faders not in the step are left alone.
+ */
+export type MixScene = { levels: Record<string, number>; mutes?: Record<string, boolean>; secs: number };
+export const SHOW_KEY = 'show', MASTER_KEY = 'master';
+export const sceneKey = (feed: MixFeed, what: string) => `${feed.name}::${what}`;
+/** Every fader of the mixer, as a step would name it: [key, feed, what (show / master / app bundle), label]. */
+export function sceneFaders(m: Mixer = appAudio.mixer): { key: string; feed: MixFeed; what: string; label: string }[] {
+  const out: { key: string; feed: MixFeed; what: string; label: string }[] = [];
+  for (const f of m.feeds) {
+    if (!f.main) out.push({ key: sceneKey(f, SHOW_KEY), feed: f, what: SHOW_KEY, label: 'Show' });
+    for (const s of m.sources) out.push({ key: sceneKey(f, s.bundle), feed: f, what: s.bundle, label: s.name });
+    out.push({ key: sceneKey(f, MASTER_KEY), feed: f, what: MASTER_KEY, label: f.main ? `${f.name} level` : 'Master' });
+  }
+  return out;
+}
+/** Where a fader is now. */
+export function faderNow(x: { feed: MixFeed; what: string }) {
+  if (x.what === MASTER_KEY) return appAudio.masterOf(x.feed);
+  if (x.what === SHOW_KEY) return appAudio.send(x.feed.id, KINELIGHT);
+  const s = appAudio.mixer.sources.find((y) => y.bundle === x.what);
+  return s ? appAudio.send(x.feed.id, s.id) : 0;
+}
+function setFader(x: { feed: MixFeed; what: string }, v: number) {
+  if (x.what === MASTER_KEY) appAudio.setMaster(x.feed.id, v);
+  else if (x.what === SHOW_KEY) appAudio.setSend(x.feed.id, KINELIGHT, v);
+  else { const s = appAudio.mixer.sources.find((y) => y.bundle === x.what); if (s) appAudio.setSend(x.feed.id, s.id, v); }
+}
+/** The whole mixer as it is now, as a step. */
+export function captureScene(secs = 3): MixScene {
+  const levels: Record<string, number> = {}, mutes: Record<string, boolean> = {};
+  for (const x of sceneFaders()) levels[x.key] = Math.round(faderNow(x) * 1000) / 1000;
+  for (const f of appAudio.mixer.feeds) mutes[f.name] = appAudio.mutedOf(f);
+  return { levels, mutes, secs };
+}
+
+let sceneRun = 0;
+/**
+ * Run a Mixer step: every fader in it fades from where it is to its level over `secs` (a straight line in loudness,
+ * so it sounds even). Muting happens at the end of the fade, unmuting at the start. A new step stops the one before.
+ * Returns what couldn't be found (feeds or apps this Mac's mixer hasn't got).
+ */
+export function runScene(scene: MixScene): { missing: string[]; count: number } {
+  const run = ++sceneRun;
+  const all = sceneFaders(), missing: string[] = [];
+  const moves = Object.entries(scene.levels).flatMap(([k, to]) => { const x = all.find((y) => y.key === k); if (!x) { missing.push(k.replace('::', ' · ')); return []; } return [{ x, from: faderNow(x), to: Math.max(0, Math.min(1, to)) }]; });
+  const feeds = appAudio.mixer.feeds;
+  for (const [name, m] of Object.entries(scene.mutes || {})) { const f = feeds.find((x) => x.name === name); if (f && !m && appAudio.mutedOf(f)) appAudio.setMute(f.id, false); }
+  const end = () => { for (const [name, m] of Object.entries(scene.mutes || {})) { const f = feeds.find((x) => x.name === name); if (f && m && !appAudio.mutedOf(f)) appAudio.setMute(f.id, true); } };
+  const secs = Math.max(0, scene.secs || 0);
+  // Fades are drawn in dB-ish (squared) space, so the middle of a fade isn't half-silent.
+  const at = (from: number, to: number, t: number) => { const a = Math.sqrt(from), b = Math.sqrt(to), v = a + (b - a) * t; return v * v; };
+  if (secs < 0.05) { for (const m of moves) setFader(m.x, m.to); end(); return { missing, count: moves.length }; }
+  const t0 = performance.now();
+  const step = () => {
+    if (run !== sceneRun) return;
+    const t = Math.min(1, (performance.now() - t0) / (secs * 1000));
+    for (const m of moves) setFader(m.x, at(m.from, m.to, t));
+    if (t < 1) window.setTimeout(step, 40); else end();
+  };
+  step();
+  return { missing, count: moves.length };
+}
+/** Stop a Mixer step's fade where it is. */
+export function stopScene() { sceneRun++; }

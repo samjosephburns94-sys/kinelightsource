@@ -46,8 +46,8 @@ export default function SpotifySettings() {
     L.setShow((s) => ({ ...s, spotifyPlaylists: [...(s.spotifyPlaylists || []), { id: Date.now(), name: name.trim() || 'Playlist', uri }] }));
     setName(''); setLink('');
   };
-  return <div className="settings-section spotify-settings"><h2><Disc3 size={18} /> Spotify AppleScript</h2>
-    <p>Kinelight drives the Spotify app on this Mac through its AppleScript, so the running order can play a playlist, fade, pause or set the volume as part of the show (Shows › Add Spotify). The first time, macOS asks to let Kinelight control Spotify — say OK. Spotify plays through its own output, not Kinelight’s.</p>
+  return <div className="settings-section spotify-settings"><h2><Disc3 size={16} /> Spotify</h2>
+    <p className="muted-note" title="The first time, macOS asks to let Kinelight control Spotify — say OK. To send Spotify to Kinelight’s outputs, use the Sound mixer.">Play, fade and pause Spotify from the running order (Shows › Add Spotify).</p>
     {offline && <p className="muted-note">The Kinelight bridge isn’t reachable — restart Kinelight (Start Kinelight.command) on this Mac.</p>}
     <div className="sp-app">
       <label>Spotify app<select value={custom || (apps.length && !apps.includes(app) && app !== 'Spotify') ? '__other' : app} onChange={(e) => { if (e.target.value === '__other') { setCustom(true); return; } setCustom(false); L.setShow((s) => ({ ...s, spotifyApp: e.target.value === 'Spotify' ? undefined : e.target.value })); }}>
@@ -55,7 +55,6 @@ export default function SpotifySettings() {
         <option value="__other">Another name…</option>
       </select></label>
       {(custom || (apps.length > 0 && !apps.includes(app) && app !== 'Spotify')) && <input placeholder="The app’s name, as in Applications (e.g. Spotify Old)" value={app} onChange={(e) => L.setShow((s) => ({ ...s, spotifyApp: e.target.value.replace(/[^A-Za-z0-9 ._()-]/g, '') || undefined }))} />}
-      <small className="muted-note">The Spotify apps found on this Mac are listed; pick the one the show uses.</small>
     </div>
     <div className="sp-now">
       <Button onClick={() => void run('open')}><ExternalLink size={14} />Open Spotify</Button>
@@ -67,8 +66,7 @@ export default function SpotifySettings() {
       </div>
       <label className="sp-vol">Volume<input type="range" min={0} max={100} value={st?.volume ?? 0} disabled={!st?.running} onChange={(e) => setVolume(Number(e.target.value))} /><b>{st?.running ? `${st.volume}%` : '—'}</b></label>
     </div>
-    <h3>Playlists</h3>
-    <p className="muted-note">Save the playlists (or albums, tracks) your show uses, then pick them on a Spotify step. In Spotify: ··· › Share › Copy link.</p>
+    <h3 title="Save the playlists (or albums, tracks) your show uses, then pick them on a Spotify step. In Spotify: ··· › Share › Copy link.">Playlists</h3>
     <div className="sp-lists">
       {saved.map((p) => <div key={p.id} className="sp-list-row">
         <input value={p.name} onChange={(e) => L.setShow((s) => ({ ...s, spotifyPlaylists: (s.spotifyPlaylists || []).map((x) => (x.id === p.id ? { ...x, name: e.target.value } : x)) }))} aria-label="Playlist name" />
@@ -82,11 +80,11 @@ export default function SpotifySettings() {
         <Button size="sm" onClick={add}><Plus size={12} />Add</Button>
       </div>
     </div>
-    <h3>The scripts</h3>
-    <p className="muted-note">Every Spotify step runs one of these, with your playlist, volume and seconds put in. Nothing else is ever run.</p>
+    <details className="sp-scripts-wrap"><summary>The scripts it runs ({scripts?.length ?? 0}) — nothing else is ever run</summary>
     <div className="sp-scripts">{(scripts || []).map((x) => <details key={x.id} className="sp-script">
       <summary><b>{x.name}</b><span>{x.what}</span>{x.args.length === 0 && <Button size="sm" variant="ghost" onClick={(e) => { e.preventDefault(); void run(x.id); }}><Play size={12} />Run</Button>}</summary>
       <pre>{x.script}</pre>
     </details>)}{scripts && !scripts.length && <p className="muted-note">No scripts — update Kinelight.</p>}</div>
+    </details>
   </div>;
 }

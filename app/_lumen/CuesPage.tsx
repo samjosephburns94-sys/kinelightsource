@@ -1,5 +1,7 @@
 'use client';
-import { ChevronDown, ChevronRight, TrendingDown, Disc3, AlarmClock, Clock, BellRing, Eraser, Pause, ClipboardCheck, SeparatorHorizontal, Hourglass, Square, Video, Timer, Moon, Sunrise, LampCeiling, ArrowDown, ArrowUp, GripVertical, Clapperboard, Download, FolderOpen, Hash, Printer, StickyNote, FolderPlus, ListOrdered, ListRestart, TriangleAlert, Scissors, History, Music, Copy, ClipboardPaste, CopyPlus, Play, Plus, RefreshCw, SkipBack, SkipForward, Trash2, Upload } from 'lucide-react';
+import { MixerStepEdit } from './MixerStepEdit';
+import { captureScene } from './appAudio';
+import { MoreHorizontal, Crosshair, SlidersVertical, ChevronDown, ChevronRight, TrendingDown, Disc3, AlarmClock, Clock, BellRing, Eraser, Pause, ClipboardCheck, SeparatorHorizontal, Hourglass, Square, Video, Timer, Moon, Sunrise, LampCeiling, ArrowDown, ArrowUp, GripVertical, Clapperboard, Hash, StickyNote, FolderPlus, ListOrdered, ListRestart, TriangleAlert, Scissors, History, Music, Copy, ClipboardPaste, CopyPlus, Play, Plus, RefreshCw, SkipBack, SkipForward, Trash2, Upload } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { activeProduction, allTracks, cueLabel, findTrack, mapProduction, mapTracks, newSong } from './acts';
 import { useLumen, usePageMenu } from './context';
@@ -179,7 +181,7 @@ export default function CuesPage() {
     const act = prod?.acts.find((a) => a.id === actId);
     const at = after !== undefined ? after : act?.tracks.at(-1)?.id ?? 0;
     const id = Math.max(0, ...(prod?.lx || []).map((x) => x.id)) + 1;
-    editProd((p) => ({ ...p, lx: placeLx(p.lx || [], { id, actId, after: at, kind, preset: kind === 'house' ? presets[0]?.id ?? null : null, auto: false, media: null, ...(kind === 'wait' ? { wait: 10 } : kind === 'timer' ? { timer: 300 } : kind === 'spotify' ? { spotify: { action: 'playUri' as const, uri: L.show.spotifyPlaylists?.[0]?.uri } } : kind === 'fade' ? { fadeOf: { what: 'sound' as const, to: 0, secs: 5, stop: true } } : {}) }, beforeId) }));
+    editProd((p) => ({ ...p, lx: placeLx(p.lx || [], { id, actId, after: at, kind, preset: kind === 'house' ? presets[0]?.id ?? null : null, auto: false, media: null, ...(kind === 'wait' ? { wait: 10 } : kind === 'timer' ? { timer: 300 } : kind === 'spotify' ? { spotify: { action: 'playUri' as const, uri: L.show.spotifyPlaylists?.[0]?.uri } } : kind === 'fade' ? { fadeOf: { what: 'sound' as const, to: 0, secs: 5, stop: true } } : kind === 'mixer' ? { mixer: captureScene(3) } : {}) }, beforeId) }));
     if (kind === 'audio' || kind === 'video') setStepMedia({ id, kind });
   };
   // Dragging in the running order (left and right): an Add button (a new thing) or an existing step (moving it).
@@ -397,7 +399,7 @@ export default function CuesPage() {
     const add = (k: LxChange['kind']) => addLx(actId, null as unknown as number, k);
     L.openMenu(e, name, [
       { label: 'Add house lights here', run: () => add('house') }, { label: 'Add audio playback here', run: () => add('audio') }, { label: 'Add video here', run: () => add('video') },
-      { label: 'Add a wait here', run: () => add('wait') }, { label: 'Add a timer here', run: () => add('timer') }, { label: 'Add a break here', run: () => add('break') },
+      { label: 'Add a wait here', run: () => add('wait') }, { label: 'Add a timer here', run: () => add('timer') }, { label: 'Add a break here', run: () => add('break') }, { label: 'Add a mixer change here', run: () => add('mixer') },
       'sep',
       { label: stepClip ? `Paste ${stepLabel(L.show, stepClip)} here` : 'Paste a step', disabled: !stepClip, run: () => { const c = stepClip; if (c) editProd((p) => ({ ...p, lx: [...(p.lx || []), { ...JSON.parse(JSON.stringify(c)) as LxChange, id: Math.max(0, ...(p.lx || []).map((x) => x.id)) + 1, actId, after: null }] })); } },
     ]);
@@ -540,6 +542,14 @@ export default function CuesPage() {
   // (Kept for the whole app — showLock.ts: in Show mode the timelines are locked, here and on Control.)
   const setMode = (m: 'edit' | 'show') => { setModeState(m); showModeStore.set(m); if (m === 'show') { pick('all'); (document.activeElement as HTMLElement | null)?.blur?.(); } };
   const [renumbering, setRenumbering] = useState(false);
+  const uploadShow = async () => {
+    try {
+      const f = await pickShowFile(); if (!f) return;
+      if (!window.confirm(`Open ${f.name}? It replaces the show on screen (a backup of this one is kept in the showcontrol folder).`)) return;
+      L.setShow(() => f.show); if (f.programmer) L.setProg(() => f.programmer!);
+      L.notify(`Opened ${f.name} — ${f.show.fixtures.length} fixtures, ${(f.show.productions || []).length} show${(f.show.productions || []).length === 1 ? '' : 's'}`);
+    } catch (e) { L.notify(e instanceof Error ? e.message : 'Could not open that file'); }
+  };
   usePageMenu(() => [
     { label: mode === 'show' ? 'Edit mode' : 'Show mode', hint: '\\', run: () => setMode(mode === 'show' ? 'edit' : 'show') },
     { label: 'New show', run: newShow },
@@ -565,21 +575,17 @@ export default function CuesPage() {
         <span className="mode-switch cue-mode-switch" role="group" aria-label="Cue mode" title="Normal: each cue is the whole stage. Tracking: a cue only holds what you changed, and everything else carries on from the cues before."><button className={L.show.cueMode !== 'tracking' ? 'on' : ''} onClick={() => L.setShow((s) => ({ ...s, cueMode: 'normal' }))}>Normal mode</button><button className={L.show.cueMode === 'tracking' ? 'on' : ''} onClick={() => L.setShow((s) => ({ ...s, cueMode: 'tracking' }))}>Tracking mode</button></span>
         <label className="mib-switch" title="Moving lights that are dark get ready for the next cue they're in — colour, position and beam — so they don't swing as they fade up"><input type="checkbox" checked={L.show.moveInBlack !== false} onChange={(e) => L.setShow((s) => ({ ...s, moveInBlack: e.target.checked }))} />Move in black{L.show.moveInBlack !== false && <><input type="number" min={0} step={0.5} value={L.show.mibFade ?? 1.5} onChange={(e) => L.setShow((s) => ({ ...s, mibFade: Math.max(0, Number(e.target.value)) }))} aria-label="Move in black time" />s</>}</label>
         <PreShowButton />
-        <Button variant="ghost" title="Print the cue sheet — every act, piece and cue with notes" onClick={() => { if (!printCueSheet(L.show, L.cues.list)) L.notify('Allow pop-ups for Kinelight to print the cue sheet'); }}><Printer size={15} />Cue sheet</Button>
         <Button variant="ghost" title="Go to a cue by number (J)" onClick={L.jumpToCue}><Hash size={15} />Go to cue</Button>
-        <RenumberButton trackId={sel === 'loose' ? null : typeof sel === 'number' ? sel : undefined} />
-        <Button variant="ghost" title="Save the whole show — rig, shows, cues, looks — to a file" onClick={() => L.notify(`Saved ${downloadShow(L.show, L.prog)}`)}><Download size={15} />Download</Button>
-        <Button variant="ghost" title="Open a show file you downloaded before" onClick={async () => {
-          try {
-            const f = await pickShowFile(); if (!f) return;
-            if (!window.confirm(`Open ${f.name}? It replaces the show on screen (a backup of this one is kept in the showcontrol folder).`)) return;
-            L.setShow(() => f.show); if (f.programmer) L.setProg(() => f.programmer!);
-            L.notify(`Opened ${f.name} — ${f.show.fixtures.length} fixtures, ${(f.show.productions || []).length} show${(f.show.productions || []).length === 1 ? '' : 's'}`);
-          } catch (e) { L.notify(e instanceof Error ? e.message : 'Could not open that file'); }
-        }}><FolderOpen size={15} />Upload</Button>
+        <Button variant="ghost" title="Cue sheet, renumber, download, upload, delete all cues" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); L.openMenu({ clientX: r.left, clientY: r.bottom + 4, preventDefault: () => {} }, 'Show', [
+          { label: 'Print the cue sheet', run: () => { if (!printCueSheet(L.show, L.cues.list)) L.notify('Allow pop-ups for Kinelight to print the cue sheet'); } },
+          { label: 'Renumber cues…', run: () => setRenumbering(true) },
+          'sep',
+          { label: 'Download the show file', run: () => L.notify(`Saved ${downloadShow(L.show, L.prog)}`) },
+          { label: 'Open a show file…', run: () => void uploadShow() },
+          ...(L.cues.list.length > 0 ? ['sep' as const, { label: `Delete all ${L.cues.list.length} cues…`, danger: true, run: () => { if (window.confirm(`Delete all ${L.cues.list.length} cues in this show? The lights let go of the last cue. You can Undo.`)) L.cues.clearAll(); } }] : []),
+        ]); }}><MoreHorizontal size={15} />More</Button>
         <Button variant="outline" onClick={L.cues.back} title="Back (⇧Space)"><SkipBack size={15} />Back</Button>
         <Button variant="outline" title="Record a cue (Q)" onClick={() => L.cues.record(undefined, recordInto)}><ListOrdered size={15} />Record cue{song ? ` in ${song.name}` : ''}</Button>
-        {L.cues.list.length > 0 && <Button variant="danger" title="Delete every cue in this show" onClick={() => { if (window.confirm(`Delete all ${L.cues.list.length} cues in this show? The lights let go of the last cue. You can Undo.`)) L.cues.clearAll(); }}><Trash2 size={15} />Delete all cues</Button>}
         <Button onClick={() => { if (!pieceGo()) L.cues.go(); }} className="go-btn-small" title={song ? `GO (Space) — runs ${song.name}'s cues and stops at its last one` : 'GO (Space)'}><SkipForward size={15} />GO</Button>
       </PageHead>
       <div className="show-strip" role="tablist" aria-label="Recorded shows">
@@ -634,6 +640,7 @@ export default function CuesPage() {
             <button onClick={() => { if (!dragged.current) addHere('timer'); }} onPointerDown={(e) => pointerDrag(e, { kind: 'timer' }, ADD_NAME['timer'])} title="A timer: runs as soon as it's active (for a set time, or until a time of day), fills the timeline, and pops up 'Timer finished' at the end. Click to add, or drag it onto the running order"><AlarmClock size={14} /><span>Add timer</span></button>
             <button onClick={() => { if (!dragged.current) addHere('spotify'); }} onPointerDown={(e) => pointerDrag(e, { kind: 'spotify' }, ADD_NAME['spotify'])} title="Spotify on this Mac: play a playlist, fade, pause, set the volume… Click to add, or drag it onto the running order"><Disc3 size={14} /><span>Add Spotify</span></button>
             <button onClick={() => { if (!dragged.current) addHere('fade'); }} onPointerDown={(e) => pointerDrag(e, { kind: 'fade' }, ADD_NAME['fade'])} title="A fade: fade another Q's sound (a track, an audio / video file or Spotify), a video's picture, or the house lights to a level over a time — e.g. Q58's sound to 0 over 5 s, or a video's picture up from 0 to 100. Click to add, or drag it onto the running order"><TrendingDown size={14} /><span>Add fade</span></button>
+            <button onClick={() => { if (!dragged.current) addHere('mixer'); }} onPointerDown={(e) => pointerDrag(e, { kind: 'mixer' }, ADD_NAME['mixer'])} title="Mixer: fade the Sound mixer's faders (the foyer, Spotify, the show…) to set levels over a time. It starts with the mixer as it is now — Edit to change the levels. Click to add, or drag it onto the running order"><SlidersVertical size={14} /><span>Add mixer</span></button>
             <button onClick={addAct}><FolderPlus size={14} /><span>Add act</span></button>
           </div>
           <p className="muted-note ro-add-note">{typeof sel === 'number' ? `Adds after ${song?.name || 'the open piece'}.` : 'Adds at the end of the last act — open a piece to add after it.'} Or drag these buttons onto the running order on the right. Drag house lights, audio and video onto a piece (after it), into Pre-show, an Interval or Post-show, or use ▲▼.</p>
@@ -751,7 +758,42 @@ function makeDz(d: Drag | null, at: DropAt | null, set: (a: DropAt | null) => vo
     onStep: (x: LxChange) => ({ onDragOver: (e: React.DragEvent) => aim(e, nd === 'piece' ? null : { kind: 'step', actId: x.actId, after: x.after }), onDrop: drop }),
   };
 }
-const ADD_NAME: Record<AddKind, string> = { piece: 'New piece', house: 'House lights', audio: 'Audio playback', video: 'Video', wait: 'Wait', break: 'Break', timer: 'Timer', spotify: 'Spotify', fade: 'Fade' };
+/**
+ * Jump through the running order: Now, then Pre-show, each act and its pieces, the intervals and Post-show. A click
+ * scrolls the running order there (the GO panel and this bar stay put above it).
+ */
+function RoJump({ prod }: { prod: Production }) {
+  const L = useLumen();
+  const go = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const now = () => {
+    const live = player.track && player.track.id > 0 ? document.getElementById(`ro-piece-${player.track.id}`) : null;
+    const el = live || document.querySelector('.running-order .ro-active') || (L.steps.pos >= 0 ? document.querySelector(`.running-order [data-big]`) : null);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else L.notify('Nothing is running yet — the show starts at the top');
+  };
+  const postSteps = (prod.lx || []).some((x) => x.actId === POST_SHOW);
+  // Jumps land just below the pinned GO panel and this bar.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current?.parentElement; if (!el) return;
+    const set = () => document.documentElement.style.setProperty('--pinned-h', `${el.offsetHeight + 8}px`);
+    set(); const ro = new ResizeObserver(set); ro.observe(el); return () => ro.disconnect();
+  }, []);
+  return <nav ref={ref} className="ro-jump" aria-label="Jump to">
+    <button className="now" onClick={now} title="Where the show is now"><Crosshair size={12} />Now</button>
+    <button onClick={() => go('ro-gap-pre')}>Pre-show</button>
+    {prod.acts.map((a, ai) => <Fragment key={a.id}>
+      {ai > 0 && <button className="gap" onClick={() => go(`ro-gap-${a.id}`)}>Interval</button>}
+      <button className="act" onClick={() => go(`ro-act-${a.id}`)} title={a.name}><b>Act {ai + 1}</b>{a.name && a.name !== `Act ${ai + 1}` ? ` · ${a.name}` : ''}</button>
+      {a.tracks.map((t, i) => <button key={t.id} className="piece" onClick={() => go(`ro-piece-${t.id}`)} title={t.name}>{ai + 1}.{i + 1} {t.name}</button>)}
+    </Fragment>)}
+    <button className={postSteps ? '' : 'faint'} onClick={() => go('ro-gap-post')}>Post-show</button>
+  </nav>;
+}
+const ADD_NAME: Record<AddKind, string> = { piece: 'New piece', house: 'House lights', audio: 'Audio playback', video: 'Video', wait: 'Wait', break: 'Break', timer: 'Timer', spotify: 'Spotify', fade: 'Fade', mixer: 'Mixer' };
 function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, focus, showMode }: { showMode?: boolean; focus?: number | null; prod: Production; loose: Cue[]; cuesOf: (id: number) => Cue[]; open: (p: Pick) => void; lx: LxApi; dz: Dz; newDrag: Drag | null; moveStep: { start: (x: LxChange) => void; end: () => void } }) {
   const L = useLumen();
   // Show mode: clicking a piece's strip goes to that point — in the piece that's playing it skips there; another
@@ -776,7 +818,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
   const bigKey = ro?.lxId != null && !ro.nextAt ? `lx${ro.lxId}` : player.playing && player.track && player.track.id > 0 ? `p${player.track.id}` : cueFading ? `p${L.cues.list.find((c) => c.id === cueRun!.id)?.trackId}` : '';
   // Each step's own progress, worked out from when it ran and how long it lasts — so when the next line starts on top
   // of it (a house fade still going as the next cue runs, a file still playing), its bar keeps filling to the end.
-  const stepLenOf = (x: LxChange) => x.kind === 'fade' ? fadeSecs(x) : x.kind === 'spotify' ? spotifySecs(x) : x.kind === 'timer' ? (ro && ro.lxId === x.id ? ro.len : timerSecs(x)) : x.kind === 'wait' ? x.wait ?? 10 : x.kind === 'house' ? x.fade ?? L.show.house?.presets?.find((p) => p.id === x.preset)?.fade ?? 0 : x.kind === 'audio' || x.kind === 'video' ? lxLen(x) : 0;
+  const stepLenOf = (x: LxChange) => (x.kind === 'fade' || x.kind === 'mixer') ? fadeSecs(x) : x.kind === 'spotify' ? spotifySecs(x) : x.kind === 'timer' ? (ro && ro.lxId === x.id ? ro.len : timerSecs(x)) : x.kind === 'wait' ? x.wait ?? 10 : x.kind === 'house' ? x.fade ?? L.show.house?.presets?.find((p) => p.id === x.preset)?.fade ?? 0 : x.kind === 'audio' || x.kind === 'video' ? lxLen(x) : 0;
   const stepP = (x: LxChange): number | undefined => {
     { const P = stepPlayer(x.id); if (P && P.media) return Math.max(0, Math.min(1, (P.time - P.start) / Math.max(0.1, lxLen(x) || P.duration))); }
     if (ro && ro.lxId === x.id) return ro.len > 0 ? Math.min(1, (now - ro.at) / 1000 / ro.len) : 1;
@@ -811,18 +853,22 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
   if (!L.cues.list.length && !prod.acts.some((a) => a.tracks.length)) return <Empty icon={<ListOrdered size={20} />} title="No cues yet" text="Add a piece to an act on the left (or import its track), set the lights on Control, then press Record cue. Cues not in a piece run first." />;
   return (
     <div className="running-order">
-      <RoGo prod={prod} now={now} pnow={pnow} locked={!!showMode} calls={<CallBoard prod={prod} edit={lx.prod} showMode={showMode} />} />
+      <div className="ro-pinned">
+        <RoGo prod={prod} now={now} pnow={pnow} locked={!!showMode} calls={<CallBoard prod={prod} edit={lx.prod} showMode={showMode} />} />
+        <RoJump prod={prod} />
+      </div>
       {showMode && L.steps.pos < 0 && !checklistDone(prod) && <Checklist prod={prod} edit={lx.prod} compact />}
       {!showMode && L.cues.list.length > 0 && <div className="ro-sortbar"><span>Cues in each piece</span><CueSortSwitch k="order" /></div>}
       <div className="ro-lock-zone">
       {loose.length > 0 && <section className="panel cue-panel"><div className="song-title"><h2>Not in a piece</h2><small>run first</small></div><CueTable cues={loose} sort="order" /></section>}
       {prod.acts.map((act, ai) => (
         <Fragment key={act.id}>
+        <span className="ro-anchor" id={ai === 0 ? 'ro-gap-pre' : `ro-gap-${act.id}`} />
         <Gap dzId={act.id} kind={ai === 0 ? 'pre' : 'interval'} steps={lx.at(act.id, null)} render={row}
           timer={ai > 0 ? <IntervalTimer iv={prod.intervals?.[act.id]} set={(p) => lx.interval(act.id, p)} /> : null}
           dragging={!!nd && nd !== 'piece'} slot={slot({ kind: 'step', actId: act.id, after: null })}
           drop={{ active: false, onDragOver: (e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: 0 } : { kind: 'step', actId: act.id, after: null }), onDrop: drop }} />
-        <section data-dz={`actend:${act.id}`} className="act-section" style={{ '--act': actColors[ai % actColors.length] } as React.CSSProperties}
+        <section id={`ro-act-${act.id}`} data-dz={`actend:${act.id}`} className="act-section" style={{ '--act': actColors[ai % actColors.length] } as React.CSSProperties}
           onDragOver={(e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: act.tracks.length } : { kind: 'step', actId: act.id, after: act.tracks.at(-1)?.id ?? null })} onDrop={drop}>
           <h2 className="act-title" data-dz={`act:${act.id}`} onDragOver={(e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: 0 } : { kind: 'step', actId: act.id, after: 0 })}><span>ACT {ai + 1}</span>{act.name}</h2>
           {lx.at(act.id, 0).map(row)}
@@ -852,6 +898,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
         </section>
         </Fragment>
       ))}
+      {prod.acts.length > 0 && <span className="ro-anchor" id="ro-gap-post" />}
       {prod.acts.length > 0 && <Gap dzId={POST_SHOW} kind="post" steps={lx.at(POST_SHOW, null)} render={row}
         dragging={!!nd && nd !== 'piece'} slot={slot({ kind: 'step', actId: POST_SHOW, after: null })}
         drop={{ active: false, onDragOver: (e) => { const last = prod.acts.at(-1)!; aim(e, nd === 'piece' ? { kind: 'piece', actId: last.id, index: last.tracks.length } : { kind: 'step', actId: POST_SHOW, after: null }); }, onDrop: drop }} />}
@@ -1462,9 +1509,9 @@ function LxRow({ lx, prod, edit, remove, choose, compact, dragging, onDragStart,
   const next = nextId != null ? prod.acts.flatMap((a) => a.tracks).find((t) => t.id === nextId) : null;
   const playing = L.steps.playing === lx.id || L.steps.alongside.includes(lx.id);
   const lineNo = L.steps.lines.find((l) => l.kind === 'step' && l.lx.id === lx.id)?.n;
-  const Icon = lx.kind === 'audio' ? Music : lx.kind === 'video' ? Video : lx.kind === 'wait' ? Hourglass : lx.kind === 'timer' ? AlarmClock : lx.kind === 'spotify' ? Disc3 : lx.kind === 'fade' ? TrendingDown : LampCeiling;
-  const tag = lx.kind === 'audio' ? 'AUDIO' : lx.kind === 'video' ? 'VIDEO' : lx.kind === 'wait' ? 'WAIT' : lx.kind === 'timer' ? 'TIMER' : lx.kind === 'spotify' ? 'SPOTIFY' : lx.kind === 'fade' ? 'FADE' : 'HOUSE';
-  const what = lx.kind === 'fade' ? fadeWords(L.steps.lines, L.show, lx) : lx.kind === 'spotify' ? stepLabel(L.show, lx).replace(/^Spotify · /, '') : lx.kind === 'timer' ? (lx.note || `Timer ${lx.timerUntil ? `until ${lx.timerUntil}` : mmss(lx.timer ?? 300)}`) : lx.kind === 'wait' ? (lx.note || 'Wait') : lx.kind === 'house' ? `House → ${preset?.name || 'choose…'}` : lx.media ? (lx.note || lx.media.name) : `Choose ${lx.kind === 'audio' ? 'audio' : 'a video'}…`;
+  const Icon = lx.kind === 'audio' ? Music : lx.kind === 'video' ? Video : lx.kind === 'wait' ? Hourglass : lx.kind === 'timer' ? AlarmClock : lx.kind === 'spotify' ? Disc3 : lx.kind === 'fade' ? TrendingDown : lx.kind === 'mixer' ? SlidersVertical : LampCeiling;
+  const tag = lx.kind === 'audio' ? 'AUDIO' : lx.kind === 'video' ? 'VIDEO' : lx.kind === 'wait' ? 'WAIT' : lx.kind === 'timer' ? 'TIMER' : lx.kind === 'spotify' ? 'SPOTIFY' : lx.kind === 'fade' ? 'FADE' : lx.kind === 'mixer' ? 'MIXER' : 'HOUSE';
+  const what = lx.kind === 'mixer' ? stepLabel(L.show, lx).replace(/^Mixer · /, '') : lx.kind === 'fade' ? fadeWords(L.steps.lines, L.show, lx) : lx.kind === 'spotify' ? stepLabel(L.show, lx).replace(/^Spotify · /, '') : lx.kind === 'timer' ? (lx.note || `Timer ${lx.timerUntil ? `until ${lx.timerUntil}` : mmss(lx.timer ?? 300)}`) : lx.kind === 'wait' ? (lx.note || 'Wait') : lx.kind === 'house' ? `House → ${preset?.name || 'choose…'}` : lx.media ? (lx.note || lx.media.name) : `Choose ${lx.kind === 'audio' ? 'audio' : 'a video'}…`;
   // 'auto' only when it really goes with the next piece's first cue (nothing after it that needs a GO).
   const go = lx.kind === 'house' && lx.auto && nextId != null && lxAutoHouse(prod, nextId).some((x) => x.id === lx.id) ? 'auto' : 'GO';
   const media = lx.kind === 'audio' || lx.kind === 'video';
@@ -1484,8 +1531,8 @@ function LxRow({ lx, prod, edit, remove, choose, compact, dragging, onDragStart,
   );
   if (showMode && !compact) {
     const fade = lx.kind === 'house' ? lx.fade ?? preset?.fade : undefined;
-    const title = lx.kind === 'fade' ? fadeWords(L.steps.lines, L.show, lx) : lx.kind === 'spotify' ? stepLabel(L.show, lx).replace(/^Spotify · /, '') : lx.kind === 'timer' ? (lx.note || `Timer ${lx.timerUntil ? `until ${lx.timerUntil}` : mmss(lx.timer ?? 300)}`) : lx.kind === 'house' ? `House → ${preset?.name || '—'}` : lx.kind === 'wait' ? (lx.note || 'Wait') : lx.note || lx.media?.name.replace(/\.[^.]+$/, '') || 'No file chosen';
-    const len = lx.kind === 'fade' ? fadeSecs(lx) : lx.kind === 'spotify' ? spotifySecs(lx) : lx.kind === 'timer' ? (progress != null && L.steps.ro?.lxId === lx.id ? L.steps.ro.len : timerSecs(lx)) : lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? fade ?? 0 : lxLen(lx);
+    const title = lx.kind === 'mixer' ? stepLabel(L.show, lx).replace(/^Mixer · /, '') : lx.kind === 'fade' ? fadeWords(L.steps.lines, L.show, lx) : lx.kind === 'spotify' ? stepLabel(L.show, lx).replace(/^Spotify · /, '') : lx.kind === 'timer' ? (lx.note || `Timer ${lx.timerUntil ? `until ${lx.timerUntil}` : mmss(lx.timer ?? 300)}`) : lx.kind === 'house' ? `House → ${preset?.name || '—'}` : lx.kind === 'wait' ? (lx.note || 'Wait') : lx.note || lx.media?.name.replace(/\.[^.]+$/, '') || 'No file chosen';
+    const len = (lx.kind === 'fade' || lx.kind === 'mixer') ? fadeSecs(lx) : lx.kind === 'spotify' ? spotifySecs(lx) : lx.kind === 'timer' ? (progress != null && L.steps.ro?.lxId === lx.id ? L.steps.ro.len : timerSecs(lx)) : lx.kind === 'wait' ? lx.wait ?? 10 : lx.kind === 'house' ? fade ?? 0 : lxLen(lx);
     const lenTxt = len ? (len >= 60 ? `${Math.floor(len / 60)}:${String(Math.round(len % 60)).padStart(2, '0')}` : `${Math.round(len * 10) / 10} s`) : '';
     return (
       <div {...dropProps} onContextMenu={stepMenu} data-big={`lx${lx.id}`} className={'lx-row show-row kind-' + lx.kind + (progress != null ? ' ro-active' : '') + (nextAuto ? ' ro-next-auto' : '') + (big ? ' ro-big' : '') + (preload ? ' ro-preload' : '')} style={{ ...(progress != null ? { '--ro-p': `${progress * 100}%` } : {}), ...(preload || {}) } as React.CSSProperties}>
@@ -1516,7 +1563,7 @@ function LxRow({ lx, prod, edit, remove, choose, compact, dragging, onDragStart,
       {lx.kind === 'wait' ? <>
         <label>Wait{followIn('lx-wait-in')}</label>
         <span className="lx-go">then the next step or cue goes by itself</span>
-      </> : lx.kind === 'fade' ? <FadeEdit lx={lx} edit={(p) => edit(lx.id, p)} /> : lx.kind === 'spotify' ? <SpotifyEdit lx={lx} edit={(p) => edit(lx.id, p)} /> : lx.kind === 'timer' ? <>
+      </> : lx.kind === 'mixer' ? <MixerStepEdit lx={lx} edit={(p) => edit(lx.id, p)} /> : lx.kind === 'fade' ? <FadeEdit lx={lx} edit={(p) => edit(lx.id, p)} /> : lx.kind === 'spotify' ? <SpotifyEdit lx={lx} edit={(p) => edit(lx.id, p)} /> : lx.kind === 'timer' ? <>
         <label title="How long the timer runs">For<input className="lx-timer-in" type="number" min={0} step={1} value={lx.timerUntil ? '' : Math.floor((lx.timer ?? 300) / 60)} placeholder="min" disabled={!!lx.timerUntil} onChange={(e) => edit(lx.id, { timer: Math.max(0, Number(e.target.value) || 0) * 60 + ((lx.timer ?? 300) % 60) })} onClick={(e) => e.stopPropagation()} />min
           <input className="lx-timer-in" type="number" min={0} max={59} step={1} value={lx.timerUntil ? '' : (lx.timer ?? 300) % 60} placeholder="s" disabled={!!lx.timerUntil} onChange={(e) => edit(lx.id, { timer: Math.floor((lx.timer ?? 300) / 60) * 60 + Math.max(0, Math.min(59, Number(e.target.value) || 0)) })} onClick={(e) => e.stopPropagation()} />s</label>
         <label title="Or: run until this time of day (empty = use the length)">or until<input type="time" value={lx.timerUntil || ''} onChange={(e) => edit(lx.id, { timerUntil: e.target.value || undefined })} onClick={(e) => e.stopPropagation()} /></label>
