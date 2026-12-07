@@ -850,6 +850,30 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
     }, 120);
   }, [focusKey]);
   const row = (x: LxChange) => { const f = followParts(L.show, x); return <Fragment key={x.id}>{slot({ kind: 'step', actId: x.actId, after: x.after, beforeId: x.id })}<LxRow lx={x} prod={prod} edit={lx.edit} remove={lx.remove} choose={lx.choose} dragging={newDrag?.moveId === x.id} dropProps={dz.onStep(x)} progress={stepP(x)} nextAuto={nextT?.lx === x.id} big={bigKey === `lx${x.id}` || preKey === `lx${x.id}`} preload={preKey === `lx${x.id}` ? preStyle : undefined} showMode={showMode} />{f && <FollowGap parts={f} left={countdown(ro?.lxId === x.id)} total={ro?.nextLen} />}</Fragment>; };
+  /**
+   * Steps that go together: a step whose follow counts from when it starts sets the next one going while it is still
+   * running, so they share a row (side by side, with the delay between them). The follow after the last one is shown
+   * under the row as usual.
+   */
+  const rows = (list: LxChange[]) => {
+    const groups: LxChange[][] = [];
+    for (const x of list) { const g = groups.at(-1), prev = g?.at(-1); if (g && prev && prev.follow != null && followsFromStart(prev)) g.push(x); else groups.push([x]); }
+    return groups.map((g) => {
+      if (g.length === 1) return row(g[0]);
+      const last = g.at(-1)!, f = followParts(L.show, last);
+      return <Fragment key={`t${g[0].id}`}>
+        {slot({ kind: 'step', actId: g[0].actId, after: g[0].after, beforeId: g[0].id })}
+        <div className="lx-together" title="These go together: each one sets the next going from when it starts">
+          {g.map((x, i) => <div key={x.id} className="lx-together-item">
+            {i > 0 && <span className="lx-together-delay" title={`Goes ${g[i - 1].follow ? `${g[i - 1].follow} s after` : 'with'} the one before starts`}>{g[i - 1].follow ? `+${g[i - 1].follow} s` : 'with'}</span>}
+            {i > 0 && slot({ kind: 'step', actId: x.actId, after: x.after, beforeId: x.id })}
+            <LxRow lx={x} prod={prod} edit={lx.edit} remove={lx.remove} choose={lx.choose} dragging={newDrag?.moveId === x.id} dropProps={dz.onStep(x)} progress={stepP(x)} nextAuto={nextT?.lx === x.id} big={bigKey === `lx${x.id}` || preKey === `lx${x.id}`} preload={preKey === `lx${x.id}` ? preStyle : undefined} showMode={showMode} />
+          </div>)}
+        </div>
+        {f && <FollowGap parts={f} left={countdown(ro?.lxId === last.id)} total={ro?.nextLen} />}
+      </Fragment>;
+    });
+  };
   if (!L.cues.list.length && !prod.acts.some((a) => a.tracks.length)) return <Empty icon={<ListOrdered size={20} />} title="No cues yet" text="Add a piece to an act on the left (or import its track), set the lights on Control, then press Record cue. Cues not in a piece run first." />;
   return (
     <div className="running-order">
@@ -864,14 +888,14 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
       {prod.acts.map((act, ai) => (
         <Fragment key={act.id}>
         <span className="ro-anchor" id={ai === 0 ? 'ro-gap-pre' : `ro-gap-${act.id}`} />
-        <Gap dzId={act.id} kind={ai === 0 ? 'pre' : 'interval'} steps={lx.at(act.id, null)} render={row}
+        <Gap dzId={act.id} kind={ai === 0 ? 'pre' : 'interval'} steps={lx.at(act.id, null)} render={row} renderAll={rows}
           timer={ai > 0 ? <IntervalTimer iv={prod.intervals?.[act.id]} set={(p) => lx.interval(act.id, p)} /> : null}
           dragging={!!nd && nd !== 'piece'} slot={slot({ kind: 'step', actId: act.id, after: null })}
           drop={{ active: false, onDragOver: (e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: 0 } : { kind: 'step', actId: act.id, after: null }), onDrop: drop }} />
         <section id={`ro-act-${act.id}`} data-dz={`actend:${act.id}`} className="act-section" style={{ '--act': actColors[ai % actColors.length] } as React.CSSProperties}
           onDragOver={(e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: act.tracks.length } : { kind: 'step', actId: act.id, after: act.tracks.at(-1)?.id ?? null })} onDrop={drop}>
           <h2 className="act-title" data-dz={`act:${act.id}`} onDragOver={(e) => aim(e, nd === 'piece' ? { kind: 'piece', actId: act.id, index: 0 } : { kind: 'step', actId: act.id, after: 0 })}><span>ACT {ai + 1}</span>{act.name}</h2>
-          {lx.at(act.id, 0).map(row)}
+          {rows(lx.at(act.id, 0))}
           {slot({ kind: 'step', actId: act.id, after: 0 })}
           {act.tracks.map((t, i) => (
             <Fragment key={t.id}>
@@ -889,7 +913,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
                 : <CueTable cues={cuesOf(t.id)} sort="order" compact empty="No cues yet." />}
             </details>
             {(() => { const f = followParts(L.show, t); return f ? <FollowGap parts={f} left={countdown(ro?.pieceId === t.id)} total={ro?.nextLen} /> : null; })()}
-            {lx.at(act.id, t.id).map(row)}
+            {rows(lx.at(act.id, t.id))}
             {slot({ kind: 'step', actId: act.id, after: t.id })}
             </Fragment>
           ))}
@@ -899,7 +923,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
         </Fragment>
       ))}
       {prod.acts.length > 0 && <span className="ro-anchor" id="ro-gap-post" />}
-      {prod.acts.length > 0 && <Gap dzId={POST_SHOW} kind="post" steps={lx.at(POST_SHOW, null)} render={row}
+      {prod.acts.length > 0 && <Gap dzId={POST_SHOW} kind="post" steps={lx.at(POST_SHOW, null)} render={row} renderAll={rows}
         dragging={!!nd && nd !== 'piece'} slot={slot({ kind: 'step', actId: POST_SHOW, after: null })}
         drop={{ active: false, onDragOver: (e) => { const last = prod.acts.at(-1)!; aim(e, nd === 'piece' ? { kind: 'piece', actId: last.id, index: last.tracks.length } : { kind: 'step', actId: POST_SHOW, after: null }); }, onDrop: drop }} />}
       </div>
@@ -1324,11 +1348,11 @@ function StageCanvas({ track, wave, total, dim, cues, chain, paused, shift, time
 
 const GAP = { pre: { name: 'Pre-show', icon: Sunrise, hint: 'Before the first act' }, interval: { name: 'Interval', icon: Timer, hint: 'Between the acts' }, post: { name: 'Post-show', icon: Moon, hint: 'After the last act' } } as const;
 /** A gap in the running order outside the acts — pre-show, an interval, post-show — holding house lights, audio and video steps. */
-function Gap({ kind, steps, render, drop, dragging, compact, timer, slot, dzId, onMenu }: { onMenu?: (e: React.MouseEvent) => void; dzId?: number; slot?: React.ReactNode; kind: keyof typeof GAP; steps: LxChange[]; render: (x: LxChange) => React.ReactNode; drop?: { active: boolean; onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void }; dragging?: boolean; compact?: boolean; timer?: React.ReactNode }) {
+function Gap({ kind, steps, render, renderAll, drop, dragging, compact, timer, slot, dzId, onMenu }: { onMenu?: (e: React.MouseEvent) => void; dzId?: number; slot?: React.ReactNode; kind: keyof typeof GAP; steps: LxChange[]; render: (x: LxChange) => React.ReactNode; /** Draw the whole list at once (so steps that go together can share a row). */ renderAll?: (list: LxChange[]) => React.ReactNode; drop?: { active: boolean; onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void }; dragging?: boolean; compact?: boolean; timer?: React.ReactNode }) {
   const g = GAP[kind], Icon = g.icon;
   return <div onContextMenu={onMenu} data-dz={dzId != null ? `gap:${dzId}` : undefined} className={'ro-gap gap-' + kind + (compact ? ' compact' : '') + (drop?.active ? ' lx-drop' : '') + (dragging ? ' dragging' : '') + (steps.length ? '' : ' empty')} onDragOver={drop?.onDragOver} onDrop={drop?.onDrop}>
     <div className="ro-gap-head"><Icon size={compact ? 12 : 14} /><b>{g.name}</b>{!compact && <small>{g.hint}</small>}{timer}</div>
-    {steps.map(render)}
+    {renderAll ? renderAll(steps) : steps.map(render)}
     {slot}
     {!steps.length && dragging && !slot && <p className="ro-gap-hint">Drop here</p>}
   </div>;
