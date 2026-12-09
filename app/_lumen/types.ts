@@ -308,6 +308,8 @@ export type ShowState = {
   videoMap?: VideoMap;
   /** Video effects for each video file (by media id): layers applied in order, live, wherever the video shows. */
   videoFx?: Record<string, FxLayer[]>;
+  /** The timeline's rows (lanes), for every piece: their order, and the ones hidden (hidden rows still play). */
+  timelineRows?: { order?: TimelineKind[]; hidden?: TimelineKind[] };
   /**
    * Gobo pictures per light type and slot ("maker|model|channel|slot label" → picture): from Update gobos (a
    * "/gobo-pic/…" file kept by the bridge) or uploaded by hand (a small data: picture, never replaced by an update).

@@ -85,6 +85,13 @@ export async function detectTempo(buffer: AudioBuffer): Promise<{ bpm: number; o
   return { bpm: best.bpm, offset: phase.at / fpsEnv };
 }
 
+/** The timeline's rows as this show has them: in its order (rows it doesn't name keep their place at the end), and whether each is shown. */
+export function rowsOf(show: { timelineRows?: { order?: TimelineEvent['kind'][]; hidden?: TimelineEvent['kind'][] } }) {
+  const order = show.timelineRows?.order || [], hidden = new Set(show.timelineRows?.hidden || []);
+  const pos = (k: TimelineEvent['kind']) => { const i = order.indexOf(k); return i < 0 ? order.length + laneInfo.findIndex((l) => l.kind === k) : i; };
+  return [...laneInfo].sort((a, b) => pos(a.kind) - pos(b.kind)).map((l) => ({ ...l, shown: !hidden.has(l.kind) }));
+}
+
 export const laneInfo: { kind: TimelineEvent['kind']; label: string; hint: string }[] = [
   { kind: 'cue', label: 'Cues', hint: 'Run a cue from the cue list' },
   { kind: 'sound', label: 'Sound', hint: 'Fade this piece’s own sound — its track, or its video’s sound — to a level: under a speech, out at the end… Set the level when you click it. Drag its end to give it a length and it comes back after' },

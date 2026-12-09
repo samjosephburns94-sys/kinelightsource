@@ -3,6 +3,7 @@ import { FxHost } from './VideoFxPanel';
 import { MidiCurve, MidiEventEdit } from './MidiLane';
 import { BoxSelect, Hand, MousePointer2, Rows3, Copy, Search, Circle, ExternalLink, MonitorPlay, Music, Pause, Play, Plus, Power, SkipBack, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { useLumen } from './context';
 import { LevelCtl } from './LevelCtl';
 import { LOCKED_TIP, useShowLock } from './showLock';
@@ -12,7 +13,7 @@ import { outputs, wallLevel } from './outputs';
 import { player } from './player';
 import { followClock } from './videoSync';
 import { tracker } from './tracking';
-import { detectTempo, laneInfo, peaksOf, smpte, snapTime } from './timeline';
+import { detectTempo, laneInfo, peaksOf, rowsOf, smpte, snapTime } from './timeline';
 import { beatAt, beatMapOf, blankBeats, isBarStart, sectionAt } from './beats';
 import { makeWaveform, useWave, useWaveStatus } from './waveform';
 import RenameCuePop from './RenameCuePop';
@@ -434,6 +435,9 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
   // ---- right-click menus ----
+  // The rows shown, in the show's order (Edit rows: the same for every piece).
+  const rows = rowsOf(L.show).filter((r) => r.shown);
+  const [rowsOpen, setRowsOpen] = useState<false | { x: number; y: number }>(false);
   const laneName = (k: TimelineEvent['kind']) => laneInfo.find((l) => l.kind === k)?.label || k;
   const eventMenu = (e: React.MouseEvent, ev: TimelineEvent) => {
     const group = isPicked(ev.id) && picked.length > 1 ? picked : [ev.id];
@@ -553,8 +557,8 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
 
       <div className="tl-grid">
         <div className="lane-heads">
-          <div className="lane-head wave-head">Track</div>
-          {laneInfo.map((ln) => (
+          <div className="lane-head wave-head"><button type="button" className={'edit-rows-btn' + (rowsOpen ? ' on' : '')} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setRowsOpen((o) => (o ? false : { x: r.left, y: r.bottom + 6 })); }} aria-expanded={!!rowsOpen} title="Choose which rows the timeline shows, and their order — for every piece">Edit rows</button>{rowsOpen && <RowsEditor at={rowsOpen} close={() => setRowsOpen(false)} />}</div>
+          {rows.map((ln) => (
             <div className={'lane-head lane-' + ln.kind + (off.has(ln.kind) ? ' lane-off' : '')} key={ln.kind} style={{ height: laneH(ln.kind) }} title={ln.hint} onContextMenu={(e) => L.openMenu(e, ln.label, [{ label: 'Add one at the playhead', run: () => addAt(ln.kind) }, { label: off.has(ln.kind) ? 'Turn this lane on' : 'Turn this lane off', run: () => toggleLane(ln.kind) }, { label: timelineClip ? `Paste ${label(timelineClip)} at the playhead` : 'Paste', disabled: !timelineClip, run: () => pasteAt(player.time) }])}>
               <button className={'lane-power' + (off.has(ln.kind) ? '' : ' on')} onClick={() => toggleLane(ln.kind)} title={off.has(ln.kind) ? `${ln.label} is off — its events won't play. Click to turn it on` : `Turn ${ln.label} off (its events stop playing; nothing is deleted)`} aria-pressed={!off.has(ln.kind)}><Power size={11} /></button>
               <span>{ln.label}</span>
@@ -580,7 +584,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
               {(track.trimStart || 0) > 0 && <i className="tl-trim" style={{ left: 0, width: (track.trimStart || 0) * zoom }} title="Trimmed — doesn't play (Media › Trim)" />}
               {track.trimEnd != null && track.trimEnd > 0 && <i className="tl-trim" style={{ left: track.trimEnd * zoom, width: Math.max(0, dur - track.trimEnd) * zoom }} title="Trimmed — doesn't play (Media › Trim)" />}
             </div>
-            {laneInfo.map((ln) => (
+            {rows.map((ln) => (
               <div className={'lane lane-' + ln.kind + (off.has(ln.kind) ? ' lane-off' : '')} key={ln.kind} style={{ height: laneH(ln.kind) }} onContextMenu={(e) => laneMenu(e, ln.kind)} onPointerDown={(e) => (tool === 'box' ? marquee(e) : scrub(e))} onDoubleClick={(e) => addAt(ln.kind, timeAt(e.clientX))}>
                 {ln.kind === 'cue' && cueRows && cueRows.n > 1 && Array.from({ length: cueRows.n - 1 }, (_, r) => <i key={'rl' + r} className="cue-row-line" style={{ top: 6 + (r + 1) * CUE_ROW - 2 }} />)}
                 {track.events.filter((e) => e.kind === ln.kind).map((ev) => { const c = cueOf(ev), len = cueLen(c); return (
@@ -948,4 +952,44 @@ function BulkInspector({ ids, track, setEvents, clear }: { ids: number[]; track:
       <Button size="sm" variant="danger" onClick={() => { setEvents((list) => list.filter((x) => !ids.includes(x.id))); clear(); }}><Trash2 size={13} />Delete {evs.length}</Button>
     </div>
   );
+}
+
+/**
+ * Edit rows: which rows the timeline shows and in what order — saved with the show, the same on every piece's
+ * timeline. A hidden row's events still play (its power button is what stops them playing).
+ */
+function RowsEditor({ at, close }: { at: { x: number; y: number }; close: () => void }) {
+  const L = useLumen();
+  const rows = rowsOf(L.show);
+  const save = (next: { kind: TimelineEvent['kind']; shown: boolean }[]) => L.setShow((s) => ({ ...s, timelineRows: { order: next.map((r) => r.kind), hidden: next.filter((r) => !r.shown).map((r) => r.kind) } }));
+  const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= rows.length) return; const n = [...rows]; [n[i], n[j]] = [n[j], n[i]]; save(n); };
+  const [drag, setDrag] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const off = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.edit-rows-btn')) close(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('pointerdown', off); window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', esc); };
+  }, [close]);
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div ref={box} className="rows-editor" role="dialog" aria-label="Edit rows" onPointerDown={(e) => e.stopPropagation()}
+      // Fixed on the screen just under the button, so a small timeline (the Control page's drawer) can't cut it off.
+      style={(() => { const W = window.innerWidth, H = window.innerHeight, top = Math.max(8, Math.min(at.y, H - 300)); return { left: Math.max(8, Math.min(at.x, W - 280)), top, maxHeight: H - top - 8 }; })()}>
+      <b>Timeline rows</b>
+      <small>For every piece. Tick to show, drag (or the arrows) to reorder. A hidden row still plays.</small>
+      <ol>
+        {rows.map((r, i) => (
+          <li key={r.kind} className={(r.shown ? '' : 'off') + (drag === i ? ' dragging' : '')} draggable onDragStart={(e) => { setDrag(i); e.dataTransfer.effectAllowed = 'move'; }} onDragOver={(e) => { if (drag != null) e.preventDefault(); }} onDrop={() => { if (drag != null && drag !== i) { const n = [...rows]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); save(n); } setDrag(null); }} onDragEnd={() => setDrag(null)}>
+            <span className="rows-grip" aria-hidden>⋮⋮</span>
+            <label><input type="checkbox" checked={r.shown} onChange={(e) => save(rows.map((x) => (x.kind === r.kind ? { ...x, shown: e.target.checked } : x)))} />{r.label}</label>
+            <span className="rows-arrows">
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label={`Move ${r.label} up`}>↑</button>
+              <button type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label={`Move ${r.label} down`}>↓</button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="rows-foot"><button type="button" className="link-btn" onClick={() => L.setShow((s) => ({ ...s, timelineRows: undefined }))}>Back to the usual order</button><button type="button" className="link-btn" onClick={close}>Done</button></div>
+    </div>, document.body);
 }
