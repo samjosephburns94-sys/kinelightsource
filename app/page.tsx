@@ -1578,6 +1578,11 @@ export default function Home() {
       before: (firstId) => { const list = cuesRef.current, i = list.findIndex((c) => c.id === firstId); if (i > 0) goCue(list[i - 1].id, false, true, true); },
       look: (id) => fireLook(id), blackout: (on, fade) => { engine.setBlackoutFade(fade); setBlackout(on); }, fxStop: () => setEffectsState([]),
       // Video map / Video wall lanes: fade the mapping amount or the wall's opacity.
+      // Sound lane: the loaded piece's own sound (its fade level — its slider and the output level still apply).
+      sound: (to, secs) => { soundFade(player, to, secs, false, () => pausedFlag.current); },
+      soundNow: () => (player.media ? faded.of(player.media as HTMLMediaElement) : 1),
+      // Spotify lane: as a Spotify step.
+      spotify: (sp) => { void fetch(`${bridgeBase()}/spotify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sp, app: showRef.current.spotifyApp || 'Spotify' }) }).then((r) => r.json() as Promise<{ ok?: boolean; error?: string }>).then((j) => { if (!j.ok) notify(j.error || 'Spotify didn’t respond'); }).catch(() => notify('Spotify needs the Kinelight bridge on this Mac — restart Kinelight')); },
       videoLevelNow: (which) => (which === 'videoMap' ? showRef.current.videoMap?.amount ?? 0 : wallFade.now(showRef.current.videoWall?.brightness ?? 1)),
       videoLevel: (which, to, secs) => {
         window.clearInterval(vRamp.current[which]);

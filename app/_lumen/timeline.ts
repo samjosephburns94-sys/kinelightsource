@@ -87,6 +87,8 @@ export async function detectTempo(buffer: AudioBuffer): Promise<{ bpm: number; o
 
 export const laneInfo: { kind: TimelineEvent['kind']; label: string; hint: string }[] = [
   { kind: 'cue', label: 'Cues', hint: 'Run a cue from the cue list' },
+  { kind: 'sound', label: 'Sound', hint: 'Fade this piece’s own sound — its track, or its video’s sound — to a level: under a speech, out at the end… Set the level when you click it. Drag its end to give it a length and it comes back after' },
+  { kind: 'spotify', label: 'Spotify', hint: 'Spotify on this Mac at this moment: play a playlist, fade in or out, pause, set the volume… Choose what, then add; click it to change the playlist, volume or fade' },
   { kind: 'house', label: 'House lights', hint: 'Take the house lights to one of your house presets at this moment — choose the preset, then add (or right-click the lane). Click one to give it its own fade' },
   { kind: 'videoMap', label: 'Video map', hint: 'Fade the video mapping (how much of the video\'s colour goes on the lights) to a level — set the level with the slider, then add. Drag its end to give it a length and it fades back after' },
   { kind: 'videoWall', label: 'Video wall', hint: 'Fade the video wall\'s opacity to a level — set the level with the slider, then add. Drag its end to give it a length and it fades back after' },

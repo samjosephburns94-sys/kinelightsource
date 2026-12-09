@@ -17,7 +17,12 @@ import { beatAt, beatMapOf, blankBeats, isBarStart, sectionAt } from './beats';
 import { makeWaveform, useWave, useWaveStatus } from './waveform';
 import RenameCuePop from './RenameCuePop';
 import { isSfx, chanAddress, channelSummary, channelUse, chanUseLabels, eventChannels, isFiring, outputChannels, sfxConfig } from './sfx';
-import type { TimelineEvent, Track } from './types';
+import type { LxChange, SpotifyAction, TimelineEvent, Track } from './types';
+import { SPOTIFY_ACTIONS, stepLabel } from './runningOrder';
+import { SpotifyEdit } from './SpotifyEdit';
+
+/** Lanes whose events take something to a level (and back after a length): video map, video wall, the piece's sound. */
+const isLevel = (k: string) => k === 'videoMap' || k === 'videoWall' || k === 'sound';
 import { Button, Segmented } from './ui';
 
 type Snap = 'off' | 'beat' | 'bar' | 'frame';
@@ -149,6 +154,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
   const togglePick = (id: number) => { const cur = multi.length ? multi : sel != null ? [sel] : []; const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; setMulti(next.length > 1 ? next : []); setSelOne(next.length === 1 ? next[0] : next.length ? id : null); };
   const [pick, setPick] = useState<Record<string, number | ''>>({});
   const [fxPick, setFxPick] = useState<NonNullable<TimelineEvent['fxAction']>>('stop');
+  const [spPick, setSpPick] = useState<SpotifyAction>('fadeIn');
   const scroller = useRef<HTMLDivElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
   const t = player.time, dur = Math.max(track.duration, player.duration, 1);
@@ -321,7 +327,8 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
     // Pyro lane: a negative pick is a group of devices.
     const grp = kind === 'pyro' && typeof ref === 'number' && ref < 0 ? -ref : undefined;
     const ev: TimelineEvent = { id: Date.now(), time: Math.round(snapTime(time, track, snap) * 100) / 100, kind, ref: ref === '' || grp != null || kind === 'house' ? undefined : ref, ...(kind === 'house' && typeof ref === 'number' ? { preset: ref } : {}), ...(grp != null ? { group: grp } : {}), ...(kind === 'blackout' ? { on: !track.events.filter((e) => e.kind === 'blackout' && e.time <= time).sort((a, b) => a.time - b.time).at(-1)?.on } : {}), ...(kind === 'pyro' ? { duration: 0.5 } : {}), ...(kind === 'fxStop' ? { fxAction: fxPick, duration: 4 } : {}), ...(kind === 'follow' ? { spots: L.show.tracking?.spots || [] } : {}) };
-    if (kind === 'videoMap' || kind === 'videoWall') Object.assign(ev, { level: 1, fadeIn: 2, fadeOut: 2 });
+    if (isLevel(kind)) Object.assign(ev, { level: kind === 'sound' ? 0.3 : 1, fadeIn: 2, fadeOut: 2 });
+    if (kind === 'spotify') { const a = SPOTIFY_ACTIONS.find((x) => x.id === spPick); Object.assign(ev, { spotify: { action: spPick, ...(a?.uri && L.show.spotifyPlaylists?.[0] ? { uri: L.show.spotifyPlaylists[0].uri } : {}), ...(a?.volume ? { volume: spPick === 'fade' ? 30 : 80 } : {}), ...(a?.seconds ? { seconds: 5 } : {}) } }); }
     setEvents((list) => [...list, ev]);
     setSel(ev.id);
   };
@@ -331,7 +338,8 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
     if (e.kind === 'pyro') { const nm = e.group != null ? (L.show.groups.find((g) => g.id === e.group)?.name || 'Missing group') + ' (group)' : L.show.fixtures.find((f) => f.id === e.ref)?.name || 'Missing device'; return `${nm} · ${channelSummary(eventChannels(e, L.show))}`; }
     if (e.kind === 'midi') return e.midi?.name || 'MIDI';
     if (e.kind === 'blackout') return e.on ? 'Blackout' : 'Lights up';
-    if (e.kind === 'videoMap' || e.kind === 'videoWall') return `${e.kind === 'videoMap' ? 'Video map' : 'Wall'} → ${Math.round((e.level ?? 1) * 100)}%`;
+    if (isLevel(e.kind)) return `${e.kind === 'videoMap' ? 'Video map' : e.kind === 'sound' ? 'Sound' : 'Wall'} → ${Math.round((e.level ?? 1) * 100)}%`;
+    if (e.kind === 'spotify') return e.spotify ? `Spotify · ${stepLabel(L.show, { kind: 'spotify', spotify: e.spotify } as LxChange).replace(/^Spotify · /, '')}` : 'Spotify';
     if (e.kind === 'house') { const p = L.show.house?.presets.find((x) => x.id === e.preset); return p ? `House · ${p.name} · ${e.fade ?? p.fade}s` : 'Missing house preset'; }
     if (e.kind === 'follow') return followSummary(e.spots, (id) => tracker.groups.find((g) => g.id === id)?.name || 'a group');
     return e.fxAction === 'pause' ? 'Pause effects' : e.fxAction === 'slow' ? 'Effects ×½ speed' : e.fxAction === 'fast' ? 'Effects ×2 speed' : `Stop effects${e.amount != null && e.amount < 1 ? ` ${Math.round(e.amount * 100)}%` : ''}`;
@@ -405,13 +413,13 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
   /** A blackout's or effects event's pill covers its whole span: the fade in, its length and the fade out after it. */
   const evSpan = (ev: TimelineEvent) => {
     if (ev.kind === 'midi') return Math.max(0.1, ev.duration || 0.1);
-    if (ev.kind !== 'blackout' && ev.kind !== 'fxStop' && ev.kind !== 'videoMap' && ev.kind !== 'videoWall') return 0;
+    if (ev.kind !== 'blackout' && ev.kind !== 'fxStop' && !isLevel(ev.kind)) return 0;
     const fi = ev.fadeIn ?? (ev.kind === 'blackout' ? 2 : 0), fo = ev.fadeOut ?? (ev.kind === 'blackout' ? 2 : 0);
     const len = ev.duration || (ev.kind === 'fxStop' ? 4 : 0);
     return Math.max(fi, len ? len + fo : 0);
   };
   const setFades = (id: number, n: number) => setEvents((list) => list.map((x) => (x.id === id ? { ...x, fadeIn: n, fadeOut: n } : x)));
-  const resizable = (ev: TimelineEvent) => ev.kind === 'pyro' || ev.kind === 'fxStop' || ev.kind === 'blackout' || ev.kind === 'follow' || ev.kind === 'videoMap' || ev.kind === 'videoWall';
+  const resizable = (ev: TimelineEvent) => ev.kind === 'pyro' || ev.kind === 'fxStop' || ev.kind === 'blackout' || ev.kind === 'follow' || isLevel(ev.kind);
   const isPyroDevice = (id: number) => { const f = L.show.fixtures.find((x) => x.id === id); return !!f && isFiring(sfxConfig(f).type); };
   const resizeEvent = (e: React.PointerEvent, ev: TimelineEvent) => {
     if (e.button !== 0) return;
@@ -551,6 +559,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
               <button className={'lane-power' + (off.has(ln.kind) ? '' : ' on')} onClick={() => toggleLane(ln.kind)} title={off.has(ln.kind) ? `${ln.label} is off — its events won't play. Click to turn it on` : `Turn ${ln.label} off (its events stop playing; nothing is deleted)`} aria-pressed={!off.has(ln.kind)}><Power size={11} /></button>
               <span>{ln.label}</span>
               {ln.kind === 'cue' && <button className={'lane-rows' + (track.cueStack ? ' on' : '')} aria-pressed={!!track.cueStack} onClick={() => editTrack((tr) => ({ ...tr, cueStack: !tr.cueStack }))} title={track.cueStack ? 'Rows on: cues that overlap are spread over extra rows — click to put them back on one row' : 'Spread cues that overlap over extra rows, so none sit on top of each other (you can still drag them)'}><Rows3 size={12} /></button>}
+              {ln.kind === 'spotify' && <select value={spPick} onChange={(e) => setSpPick(e.target.value as SpotifyAction)} aria-label="What Spotify does">{SPOTIFY_ACTIONS.filter((x) => x.id !== 'open').map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
               {ln.kind === 'fxStop' && <select value={fxPick} onChange={(e) => setFxPick(e.target.value as typeof fxPick)} aria-label="What to do to the effects">{fxActions.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}
               {(ln.kind === 'cue' || ln.kind === 'look' || ln.kind === 'pyro' || ln.kind === 'house') && <select value={pick[ln.kind] ?? ''} onChange={(e) => setPick({ ...pick, [ln.kind]: e.target.value ? Number(e.target.value) : '' })} aria-label={`${ln.label} to add`}>
                 <option value="">{options[ln.kind].length ? 'Choose…' : 'None yet'}</option>
@@ -595,11 +604,11 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
                     </div>
                     {fading && <div className="tl-cue-pop-row times">{[1, 2, 3, 5, 10].map((n) => <button key={n} className={c.fade === n ? 'on' : ''} onClick={() => setCue(c.id, { fade: n, ...(c.fadeDown != null ? { fadeDown: n } : {}) })}>{n} s</button>)}<input type="number" min={0} step={0.5} value={c.fade} title="Any fade time, in seconds" aria-label="Fade in seconds" onChange={(e) => { const n = Math.max(0, Number(e.target.value) || 0); setCue(c.id, { fade: n, ...(c.fadeDown != null ? { fadeDown: n } : {}) }); }} /></div>}
                   </PopBox>; })()}
-                {(ln.kind === 'blackout' || ln.kind === 'fxStop' || ln.kind === 'videoMap' || ln.kind === 'videoWall') && hover != null && (() => { const ev = track.events.find((x) => x.id === hover); if (!ev || ev.kind !== ln.kind) return null;
+                {(ln.kind === 'blackout' || ln.kind === 'fxStop' || isLevel(ln.kind)) && hover != null && (() => { const ev = track.events.find((x) => x.id === hover); if (!ev || ev.kind !== ln.kind) return null;
                   const fi = ev.fadeIn ?? (ev.kind === 'blackout' ? 2 : 0), fo = ev.fadeOut ?? (ev.kind === 'blackout' ? 2 : 0), fading = fi > 0 || fo > 0, now = Math.max(fi, fo);
                   const act = ev.fxAction || 'stop', len = ev.duration || (ev.kind === 'fxStop' ? 4 : 0);
-                  const vName = ev.kind === 'videoMap' ? 'the video mapping' : 'the video wall';
-                  const what = (ev.kind === 'videoMap' || ev.kind === 'videoWall')
+                  const vName = ev.kind === 'videoMap' ? 'the video mapping' : ev.kind === 'sound' ? 'this piece’s sound' : 'the video wall';
+                  const what = isLevel(ev.kind)
                     ? `Fades ${vName} to ${Math.round((ev.level ?? 1) * 100)}%${fi ? ` over ${fi} s` : ' at once'}. ` + (len ? `After ${len} s it goes back${fo ? `, fading over ${fo} s` : ''}.` : 'It stays there until the next one on this lane.')
                     : ev.kind === 'blackout'
                     ? (ev.on ? `Takes every light out${fi ? ` over ${fi} s` : ' at once'}. ` : `Brings the lights back up${fi ? ` over ${fi} s` : ' at once'}. `) + (len ? `After ${len} s it goes back${fo ? `, fading over ${fo} s` : ''}.` : 'It stays that way until the next cue or another blackout event.')
@@ -607,14 +616,14 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
                   return <PopBox key={ev.id} evId={ev.id} className="tl-cue-pop tl-ev-pop" onPointerEnter={() => hoverOn(ev.id)} onPointerLeave={hoverOff} onPointerDown={(e) => e.stopPropagation()}>
                     <b>{label(ev)}</b>
                     {ev.kind === 'fxStop' && <div className="tl-cue-pop-row acts">{fxActions.map(([k, n]) => <button key={k} className={act === k ? 'on' : ''} onClick={() => setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, fxAction: k } : x)))}>{n}</button>)}</div>}
-                    {(ev.kind === 'videoMap' || ev.kind === 'videoWall') && <div className="tl-cue-pop-row tl-level"><input type="range" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, level: v } : x))); }} aria-label="Level" /><span className="tl-cue-pop-now">{Math.round((ev.level ?? 1) * 100)}%</span></div>}
+                    {isLevel(ev.kind) && <div className="tl-cue-pop-row tl-level"><input type="range" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => { const v = Number(e.target.value) / 100; setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, level: v } : x))); }} aria-label="Level" /><span className="tl-cue-pop-now">{Math.round((ev.level ?? 1) * 100)}%</span></div>}
                     {ev.kind === 'blackout' && <div className="tl-cue-pop-row"><button className={ev.on ? 'on' : ''} onClick={() => setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, on: true } : x)))}>Blackout</button><button className={!ev.on ? 'on' : ''} onClick={() => setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, on: false } : x)))}>Lights up</button></div>}
                     <div className="tl-cue-pop-row">
                       <button className={fading ? 'on' : ''} onClick={() => { if (fading) return; const m = ev.fadeMem; if (m && (m.fadeIn > 0 || m.fadeOut > 0)) setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, fadeIn: m.fadeIn, fadeOut: m.fadeOut } : x))); else setFades(ev.id, 2); }}>Fade</button>
                       <button className={!fading ? 'on' : ''} onClick={() => { if (fading) setEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, fadeMem: { fadeIn: fi, fadeOut: fo }, fadeIn: 0, fadeOut: 0 } : x))); }}>Snap</button>
                     </div>
                     {fading && <div className="tl-cue-pop-row times">{[1, 2, 3].map((n) => <button key={n} className={fi === n && fo === n ? 'on' : ''} onClick={() => setFades(ev.id, n)}>{n} s</button>)}{!(fi === fo && [1, 2, 3].includes(fi)) && <span className="tl-cue-pop-now">{fi === fo ? `${now} s` : `in ${fi} s · out ${fo} s`}</span>}</div>}
-                    {(ev.kind === 'blackout' || (ev.kind === 'videoMap' || ev.kind === 'videoWall')) && <><p className="tl-ev-pop-what">{what}</p>
+                    {(ev.kind === 'blackout' || isLevel(ev.kind)) && <><p className="tl-ev-pop-what">{what}</p>
                     <p className="tl-ev-pop-tip">Drag the right end to give it a length (it comes back after). Click it to set exact fade in, fade out and length.</p></>}
                   </PopBox>; })()}
               </div>
@@ -663,18 +672,19 @@ function EventInspector({ ev, track, options, update, remove }: { ev: TimelineEv
       {(ev.kind === 'cue' || ev.kind === 'look') && <label>{ev.kind === 'cue' ? 'Cue' : 'Look'}<select value={ev.ref ?? ''} onChange={(e) => update({ ref: Number(e.target.value) })}>{options[ev.kind].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       {ev.kind === 'pyro' && <label>Device or group<select value={ev.group != null ? -ev.group : ev.ref ?? ''} onChange={(e) => { const v = Number(e.target.value); update(v < 0 ? { group: -v, ref: undefined, fire: undefined } : { ref: v, group: undefined, fire: undefined }); }}>{options.pyro.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       {ev.kind === 'follow' && <><p className="muted-note">{followSummary(ev.spots, (id) => tracker.groups.find((g) => g.id === id)?.name || 'a group')}</p><button className="mini-btn" onClick={() => update({ spots: L.show.tracking?.spots || [] })} title="Replace with who's being followed right now">Use current tracking</button></>}
+      {ev.kind === 'spotify' && <div className="insp-spotify"><SpotifyEdit lx={{ spotify: ev.spotify } as LxChange} edit={(p) => { if (p.spotify) update({ spotify: p.spotify }); }} /></div>}
       {ev.kind === 'house' && <label>Preset<select value={ev.preset ?? ''} onChange={(e) => update({ preset: Number(e.target.value) })}>{options.house.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>}
       {ev.kind === 'house' && <label title="Empty = the preset's own fade">Fade (s)<input type="number" step={0.5} min={0} value={ev.fade ?? ''} placeholder={String(L.show.house?.presets.find((p) => p.id === ev.preset)?.fade ?? '')} onChange={(e) => update({ fade: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} /></label>}
-      {(ev.kind === 'videoMap' || ev.kind === 'videoWall') && <label className="insp-level" title={ev.kind === 'videoMap' ? 'How much of the video\'s colour goes on the lights' : 'The video wall\'s opacity'}>Level<input type="range" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => update({ level: Number(e.target.value) / 100 })} /><input type="number" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => update({ level: Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100 })} />%</label>}
+      {isLevel(ev.kind) && <label className="insp-level" title={ev.kind === 'videoMap' ? 'How much of the video\'s colour goes on the lights' : 'The video wall\'s opacity'}>Level<input type="range" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => update({ level: Number(e.target.value) / 100 })} /><input type="number" min={0} max={100} step={1} value={Math.round((ev.level ?? 1) * 100)} onChange={(e) => update({ level: Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100 })} />%</label>}
       {ev.kind === 'blackout' && <label className="check"><input type="checkbox" checked={!!ev.on} onChange={(e) => update({ on: e.target.checked })} />Blackout on</label>}
       {ev.kind === 'pyro' && <label title="How long every channel runs, unless a channel below has its own time">{hasFx && !hasPyro ? 'Run for' : 'Fire for'} (s)<input type="number" step={0.1} min={0.1} value={ev.duration || 0.5} onChange={(e) => { const d = Math.max(0.1, Number(e.target.value)); update({ duration: d }); }} /></label>}
       {ev.kind === 'cue' && <CueTimes cueId={ev.ref} />}
       {ev.kind === 'fxStop' && <label>Does<select value={ev.fxAction || 'stop'} onChange={(e) => update({ fxAction: e.target.value as NonNullable<TimelineEvent['fxAction']> })}>{fxActions.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
       {ev.kind === 'fxStop' && (ev.fxAction || 'stop') === 'stop' && <label title="How much of the running effects it stops — 100% stops them, 50% takes them down to half">Stops<input type="number" min={5} max={100} step={5} value={Math.round((ev.amount ?? 1) * 100)} onChange={(e) => update({ amount: Math.max(0.05, Math.min(1, Number(e.target.value) / 100)) })} />%</label>}
-      {(ev.kind === 'blackout' || ev.kind === 'fxStop' || (ev.kind === 'videoMap' || ev.kind === 'videoWall')) && <label title={ev.kind === 'blackout' ? 'How long the lights take to go out (or come up, for Lights up)' : ev.kind === 'fxStop' ? 'How long the effects take to fade away' : 'How long it takes to get to its level'}>Fade in (s)<input type="number" step={0.1} min={0} value={ev.fadeIn ?? ''} placeholder={ev.kind === 'blackout' ? '2' : '0'} onChange={(e) => update({ fadeIn: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} /></label>}
-      {(ev.kind === 'blackout' || ev.kind === 'fxStop' || (ev.kind === 'videoMap' || ev.kind === 'videoWall')) && <label title="At the end of its length: how long it takes to go back">Fade out (s)<input type="number" step={0.1} min={0} value={ev.fadeOut ?? ''} placeholder={ev.kind === 'blackout' ? '2' : '0'} disabled={(ev.kind === 'blackout' || (ev.kind === 'videoMap' || ev.kind === 'videoWall')) && !ev.duration} onChange={(e) => update({ fadeOut: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} /></label>}
+      {(ev.kind === 'blackout' || ev.kind === 'fxStop' || isLevel(ev.kind)) && <label title={ev.kind === 'blackout' ? 'How long the lights take to go out (or come up, for Lights up)' : ev.kind === 'fxStop' ? 'How long the effects take to fade away' : 'How long it takes to get to its level'}>Fade in (s)<input type="number" step={0.1} min={0} value={ev.fadeIn ?? ''} placeholder={ev.kind === 'blackout' ? '2' : '0'} onChange={(e) => update({ fadeIn: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} /></label>}
+      {(ev.kind === 'blackout' || ev.kind === 'fxStop' || isLevel(ev.kind)) && <label title="At the end of its length: how long it takes to go back">Fade out (s)<input type="number" step={0.1} min={0} value={ev.fadeOut ?? ''} placeholder={ev.kind === 'blackout' ? '2' : '0'} disabled={(ev.kind === 'blackout' || isLevel(ev.kind)) && !ev.duration} onChange={(e) => update({ fadeOut: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) })} /></label>}
       {ev.kind === 'fxStop' && <label title="The effects are overridden for this long, then go back to how the cues have them">Lasts (s)<input type="number" step={0.1} min={0.1} value={ev.duration ?? 4} onChange={(e) => update({ duration: Math.max(0.1, Number(e.target.value) || 4) })} /></label>}
-      {(ev.kind === 'blackout' || ev.kind === 'follow' || (ev.kind === 'videoMap' || ev.kind === 'videoWall')) && <label title="Empty = until something else changes it. With a length, it goes back afterwards.">Lasts (s)<input type="number" step={0.1} min={0} value={ev.duration ?? ''} placeholder="—" onChange={(e) => update({ duration: e.target.value && Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} /></label>}
+      {(ev.kind === 'blackout' || ev.kind === 'follow' || isLevel(ev.kind)) && <label title="Empty = until something else changes it. With a length, it goes back afterwards.">Lasts (s)<input type="number" step={0.1} min={0} value={ev.duration ?? ''} placeholder="—" onChange={(e) => update({ duration: e.target.value && Number(e.target.value) > 0 ? Number(e.target.value) : undefined })} /></label>}
       <Button size="sm" variant="ghost" onClick={() => { timelineClip = JSON.parse(JSON.stringify(ev)); L.notify('Copied — ⌘V pastes it at the playhead'); }} title="Copy (⌘C)"><Copy size={13} />Copy</Button>
       <Button size="sm" variant="danger" onClick={remove}><Trash2 size={13} />Delete</Button>
       {ev.kind === 'pyro' && <SfxEventChannels ev={ev} devs={devs} update={update} />}
@@ -910,7 +920,7 @@ function BulkInspector({ ids, track, setEvents, clear }: { ids: number[]; track:
   const evs = track.events.filter((e) => ids.includes(e.id));
   const cueIds = [...new Set(evs.filter((e) => e.kind === 'cue' && e.ref != null).map((e) => e.ref!))];
   const cues = (L.show.cues || []).filter((c) => cueIds.includes(c.id));
-  const fadeK = (e: TimelineEvent) => e.kind === 'blackout' || e.kind === 'fxStop' || e.kind === 'videoMap' || e.kind === 'videoWall';
+  const fadeK = (e: TimelineEvent) => e.kind === 'blackout' || e.kind === 'fxStop' || isLevel(e.kind);
   const fadeEvs = evs.filter(fadeK);
   const houseEvs = evs.filter((e) => e.kind === 'house');
   const same = <T,>(xs: T[]) => (xs.length && xs.every((x) => x === xs[0]) ? xs[0] : undefined);

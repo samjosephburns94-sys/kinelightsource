@@ -34,6 +34,11 @@ export type PlayerActions = {
   videoLevel?: (which: 'videoMap' | 'videoWall', to: number, secs: number) => void;
   /** The level it's at now, so an event with a length can fade back to it. */
   videoLevelNow?: (which: 'videoMap' | 'videoWall') => number;
+  /** Sound lane: fade the loaded piece's own sound (its fade level, 0..1) over `secs`; and where it is now. */
+  sound?: (to: number, secs: number) => void;
+  soundNow?: () => number;
+  /** Spotify lane: do what a Spotify step does. */
+  spotify?: (sp: NonNullable<TimelineEvent['spotify']>) => void;
   /** A House-lane event: go to a house preset (with its own fade unless one is given). */
   house?: (presetId: number, fade?: number) => void;
   /** What's running now, so an event with a length can put it back afterwards. */
@@ -359,6 +364,13 @@ export class ShowPlayer {
       // Who's being followed at this point: the last tracking event before here.
       const fol = ev.filter((e) => e.kind === 'follow' && e.spots && e.time <= time + 1e-6).sort((x, y) => x.time - y.time).at(-1);
       if (fol) a.follow?.(fol.spots!);
+      // Its own sound: where its Sound lane has it by here (before the first, or with none, full) — only for a piece
+      // that has a Sound lane, so a running-order Fade on a piece without one isn't undone by a skip.
+      if (this.track && this.track.id > 0 && ev.some((e) => e.kind === 'sound')) {
+        let level = 1;
+        for (const e of ev.filter((x) => x.kind === 'sound' && x.time <= time + 1e-6).sort((x, y) => x.time - y.time)) if (!(e.duration && time > e.time + e.duration)) level = e.level ?? 1;
+        a.sound?.(level, 0);
+      }
       // House lights: jumping into a piece puts them where its House lane has left them by here, at once (nothing
       // before here: they stay as they are).
       if (this.track && this.track.id > 0) { const hs = ev.filter((e) => e.kind === 'house' && e.preset != null && e.time <= time + 1e-6).sort((x, y) => x.time - y.time).at(-1); if (hs && time > hs.time + 0.05) a.house?.(hs.preset!, 0); }
@@ -467,6 +479,10 @@ export class ShowPlayer {
     if (e.kind === 'fxStop' && a.fxStopEvent) a.fxStopEvent(e);
     else if (e.kind === 'fxStop') { const was = len ? a.currentEffects?.() : undefined; a.fxStop(); if (len && was !== undefined) this.after(len, () => a.restoreEffects?.(was)); }
     if (e.kind === 'follow' && e.spots) { const was = len ? a.currentSpots?.() : undefined; a.follow?.(e.spots); if (len && was) this.after(len, () => a.follow?.(was)); }
+    // Sound lane: the piece's own sound to a level (and back where it was when a length runs out).
+    if (e.kind === 'sound') { const was = len ? a.soundNow?.() : undefined; a.sound?.(e.level ?? 1, e.fadeIn ?? 2); if (len && was != null) this.after(len, () => a.sound?.(was, e.fadeOut ?? 2)); }
+    // Spotify lane (never chased on a jump: it would start the music).
+    if (e.kind === 'spotify' && e.spotify) a.spotify?.(e.spotify);
     // House lights lane: go to a house preset (its own fade unless the event gives one).
     if (e.kind === 'house' && e.preset != null) a.house?.(e.preset, e.fade);
     if (e.kind === 'pyro' && (e.ref != null || e.group != null)) {
