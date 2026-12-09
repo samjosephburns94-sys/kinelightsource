@@ -7,6 +7,7 @@
  * each light averages the pixels in its circle. The result goes to the engine as target values for the light's colour
  * channels (RGB / RGBW / CMY), which the engine mixes in by the Video fader. Colour-wheel-only lights are left alone.
  */
+import { drawFx, fxNow } from './videoFx';
 import { mediaUrl } from './media';
 import { player } from './player';
 import { VideoCopy } from './videoSync';
@@ -78,7 +79,7 @@ class VideoMapper {
     // lights keep their programmed colours) — never the colours of whatever played before it.
     const ready = this.copy!.look(id, want, player.playing, loops ? player.duration : 0) && v.readyState >= 2;
     if (ready && this.ctx) {
-      try { this.ctx.drawImage(v, 0, 0, W, H); this.frame = this.ctx.getImageData(0, 0, W, H); this.hasPicture = true; } catch { this.frame = null; this.hasPicture = false; }
+      try { drawFx(this.ctx, v, W, H, fxNow(show)); this.frame = this.ctx.getImageData(0, 0, W, H); this.hasPicture = true; } catch { this.frame = null; this.hasPicture = false; }
     } else { this.frame = null; this.hasPicture = false; }
     // Nothing mapped, or no picture: the lights keep their programmed colours.
     if (!map?.points.length || !this.frame) { if (this.colours.size || this.engines.some((e) => e.videoColour.size)) this.clear(); this.emit(); return; }

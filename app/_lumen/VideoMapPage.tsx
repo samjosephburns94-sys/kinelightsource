@@ -4,6 +4,7 @@
  * Drag a light or a group from the list onto the picture (or right-click the picture to place the selected lights);
  * each light takes the colour from where it sits. The Video fader on Control fades it in over the cues.
  */
+import { FxHost } from './VideoFxPanel';
 import VideoInfo from './VideoInfo';
 import { MonitorUp, Palette, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -127,7 +128,7 @@ function MapCanvas({ map, setMap, place }: { map: VideoMap; setMap: (fn: (m: Vid
         onDragOver={(e) => { if (e.dataTransfer.types.includes('text/kinelight-vm')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
         onDrop={(e) => { const raw = e.dataTransfer.getData('text/kinelight-vm'); if (!raw) return; e.preventDefault(); const p = at(e); place(JSON.parse(raw) as number[], p.x, p.y); }}
         onContextMenu={pictureMenu}>
-        {src && track?.video ? <video ref={vid} src={src} muted playsInline onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setAspect(v.videoWidth / v.videoHeight); }} />
+        {src && track?.video ? <><video ref={vid} src={src} muted playsInline onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setAspect(v.videoWidth / v.videoHeight); }} /><FxHost video={vid} /></>
           : <div className="vm-empty"><strong>No video loaded</strong><span>Load a piece with a back-wall video (Shows, or Load from show on Control) to see it here. You can still place lights now.</span></div>}
         <Dots map={map} onDown={moveDot} onMenu={dotMenu} />
       </div>

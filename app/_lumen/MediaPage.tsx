@@ -16,8 +16,9 @@ import { outputs } from './outputs';
 import { askForPiece } from './showsOpen';
 import { analyseTrack, storeBeatMap, useAnalysing } from './beatMaps';
 import { licence } from './licence';
-import type { LibraryMedia, MediaRef, ShowState, Track } from './types';
+import type { FxLayer, LibraryMedia, MediaRef, ShowState, Track } from './types';
 import { Button, Modal, PageHead } from './ui';
+import { FxEditor, FxHost } from './VideoFxPanel';
 
 export type Slot = 'audio' | 'video' | 'rehearsal';
 type Kind = 'song' | 'video' | 'rehearsal' | 'new' | 'step';
@@ -451,6 +452,8 @@ function MediaPopup({ item, st, trimmed, onClose, onTrim, onReplace, onGive, onR
   const [view, setView] = useState<View>({ a: 0, b: dur });
   const [exactState, setExactState] = useState<'off' | 'loading' | 'ready' | 'failed'>('off');
   const el = useRef<HTMLMediaElement | null>(null);
+  const vidRef = useRef<HTMLVideoElement | null>(null);
+  const [fxDraft, setFxDraft] = useState<FxLayer[]>([]);
   /** Exact playback: the track as samples in the same audio clock as the click, so the two can't slip against each other. */
   const exact = useRef<{ ctx: AudioContext; buf: AudioBuffer; node: AudioBufferSourceNode | null; startedAt: number; offset: number } | null>(null);
   const nextBeat = useRef(0), clickCtx = useRef<AudioContext | null>(null);
@@ -560,7 +563,8 @@ function MediaPopup({ item, st, trimmed, onClose, onTrim, onReplace, onGive, onR
           {item.isVideo ? <LevelCtl mediaId={item.id} /> : <NormaliseControl mediaId={item.id} />}
           <Button onClick={analyse} disabled={analysing} variant={map ? 'outline' : 'default'} title="Listen to the whole track once: make its detailed waveform and find every beat, start to finish. Stretches you changed by hand are kept."><AudioLines size={14} />{analysing ? 'Analysing…' : map ? 'Analyse again' : 'Analyse track'}</Button>
         </div>
-        {item.isVideo && src ? <video ref={(v) => { el.current = v; }} src={src} className="mp-video" playsInline {...media} onClick={toggle} /> : src ? <audio ref={(v) => { el.current = v; }} src={src} {...media} /> : null}
+        {item.isVideo && src ? <div className="fx-wrap mp-video-wrap"><video ref={(v) => { el.current = v; vidRef.current = v; }} src={src} className="mp-video" playsInline {...media} onClick={toggle} /><FxHost video={vidRef} layers={fxDraft} /></div> : src ? <audio ref={(v) => { el.current = v; }} src={src} {...media} /> : null}
+        {item.isVideo && item.slot !== 'rehearsal' && <FxEditor mediaId={item.id} trackId={item.kind === 'step' && item.lxId ? -item.lxId : item.track && item.slot === 'video' ? item.track.id : null} place={item.kind === 'step' ? 'this step' : item.track ? 'this piece' : undefined} preview={setFxDraft} />}
         {(click || tapping) && exactState !== 'ready' && <p className="muted-note mp-none">{exactState === 'failed' ? 'Exact playback isn’t available for this file: the click plays as near as it can.' : 'Reading the file for exact playback (a long track takes a few seconds)…'}</p>}
         <BeatPreview item={item} map={map} t={t} view={view} setView={setView} taps={taps} sel={sel} onSeek={playFrom} />
         {tapping && map && <div className="mp-tap">

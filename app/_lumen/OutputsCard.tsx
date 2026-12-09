@@ -1,4 +1,5 @@
 'use client';
+import { FxHost } from './VideoFxPanel';
 import { MonitorPlay, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { usePlayerTime, useVideoSync } from './TrackTimeline';
@@ -118,7 +119,7 @@ function VideoCanvas({ width, height }: { width: number; height: number }) {
       <div className="vc-head"><strong>Video view</strong><small>{width} × {height} · what&apos;s on the output now{track?.video ? '' : ' (no video in the loaded piece)'}</small></div>
       <div className="vc-area" ref={area} style={{ aspectRatio: `${width} / ${height}` }}>
         <div className="vc-box" style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }} onPointerDown={(e) => drag(e, 'move')} tabIndex={0} onKeyDown={nudge} title="Drag to move · corners to size (Shift keeps the shape) · arrow keys nudge">
-          {src && track?.video ? <video ref={vid} src={src} muted playsInline style={{ objectFit: fit }} /> : <div className="vc-empty">Video</div>}
+          {src && track?.video ? <><video ref={vid} src={src} muted playsInline style={{ objectFit: fit }} /><FxHost video={vid} /></> : <div className="vc-empty">Video</div>}
           <i className="vc-veil" style={{ opacity: 1 - outputs.level }} />
           {(['nw', 'ne', 'sw', 'se'] as const).map((c) => <span key={c} className={'vc-handle ' + c} onPointerDown={(e) => drag(e, c)} />)}
         </div>

@@ -16,6 +16,7 @@ import { faded } from './soundFade';
 import { cleanDb, ensureLevel, levelDb, soundFileOf, trackLevel, type TrackLevel } from './trackLevel';
 import { VideoCopy } from './videoSync';
 import { wallFade } from './wallFade';
+import { applyFxDom, fxNow } from './videoFx';
 import type { VideoWall } from './types';
 
 export type DisplayInfo = { id: string; label: string; x: number; y: number; width: number; height: number; primary: boolean };
@@ -41,6 +42,7 @@ class Outputs {
   /** Is the right picture up on the output? (The video is kept out of sight until it is.) */
   private pictureOn = false;
   private veil: HTMLDivElement | null = null;
+  private fx: HTMLDivElement | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private listeners = new Set<() => void>();
   version = 0;
@@ -108,7 +110,11 @@ class Outputs {
     const veil = w.document.createElement('div');
     veil.style.cssText = 'position:fixed;inset:0;background:#000;pointer-events:none;transition:opacity .25s';
     v.ondblclick = () => { if (w.document.fullscreenElement) void w.document.exitFullscreen(); else void w.document.documentElement.requestFullscreen?.(); };
-    w.document.body.appendChild(v); w.document.body.appendChild(veil);
+    // Effects (videoFx): sheets laid over the picture, under the veil.
+    const fx = w.document.createElement('div');
+    fx.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden';
+    w.document.body.appendChild(v); w.document.body.appendChild(fx); w.document.body.appendChild(veil);
+    this.fx = fx;
     this.win = w; this.video = v; this.veil = veil; this.copy = new VideoCopy(v, mediaUrl); this.pictureOn = false; this.veilKey = '';
     if (d) this.setScreen({ displayId: d.id });
     this.timer = setInterval(() => this.tick(), 50);
@@ -119,7 +125,7 @@ class Outputs {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     try { this.win?.close(); } catch { /* ignore */ }
-    this.win = null; this.video = null; this.veil = null; this.copy = null; this.pictureOn = false;
+    this.win = null; this.video = null; this.veil = null; this.fx = null; this.copy = null; this.pictureOn = false;
     if (emit) this.emit();
   }
 
@@ -175,6 +181,7 @@ class Outputs {
     // step with the player's clock (see videoSync). It stays out of sight until a frame of the right video is there.
     const on = this.copy!.look(tr?.video?.mediaId || '', want, player.playing, loops ? player.duration : 0);
     if (on !== this.pictureOn) { this.pictureOn = on; v.style.opacity = on ? '1' : '0'; }
+    applyFxDom(this.fx, v, on ? fxNow() : []);
     this.paint();
   }
 

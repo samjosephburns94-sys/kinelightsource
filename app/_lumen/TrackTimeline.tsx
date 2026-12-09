@@ -1,4 +1,5 @@
 'use client';
+import { FxHost } from './VideoFxPanel';
 import { MidiCurve, MidiEventEdit } from './MidiLane';
 import { BoxSelect, Hand, MousePointer2, Rows3, Copy, Search, Circle, ExternalLink, MonitorPlay, Music, Pause, Play, Plus, Power, SkipBack, Square, Trash2, Upload, Video, Wand2 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -818,7 +819,7 @@ export function VideoPreview({ track }: { track: Track }) {
   const popOut = () => { void outputs.displays().then((d) => outputs.openScreen(d.find((x) => x.id === outputs.screen.displayId) || d.find((x) => !x.primary) || d[0])); };
   return (
     <div className="video-preview">
-      {src && <div className="vp-frame"><video ref={v} src={src} muted playsInline style={{ opacity: level }} /></div>}
+      {src && <div className="vp-frame"><video ref={v} src={src} muted playsInline style={{ opacity: level }} /><FxHost video={v} opacity={level} /></div>}
       <button className="link-btn" onClick={popOut}><ExternalLink size={12} />Show on the video output</button>
     </div>
   );

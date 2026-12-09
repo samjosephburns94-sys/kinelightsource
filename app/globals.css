@@ -4988,3 +4988,34 @@ button.lx-row.step-card:hover { filter: brightness(1.15); }
 @media (max-width: 900px) { .running-order.has-panel { padding-right: 0; } .step-panel { left: 12px; right: 12px; width: auto; top: auto; max-height: 70vh; } }
 .lx-row.kind-mixer { --ro-c: var(--ro-mixer, #a3a3a3); --ro-i: var(--ro-mixer-ink, #111); }
 .step-panel .lx-row .lx-note { flex: 0 0 auto; height: 36px; min-height: 36px; }
+
+/* Video effects (Dec 2026): the layers over a video preview, and the editor on a video in Media */
+.fx-host { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.fx-wrap, .sb-video, .vp-frame, .vc-box, .vm-canvas { position: relative; }
+.fx-wrap { display: block; line-height: 0; }
+.mp-video-wrap { border-radius: 10px; overflow: hidden; }
+.fx-ed { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); }
+.fx-ed-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fx-ed-head b { font-size: 14px; }
+.fx-scope { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
+.fx-scope button { padding: 6px 12px; background: transparent; color: var(--text); border: 0; font-weight: 650; font-size: 12.5px; cursor: pointer; }
+.fx-scope button.on { background: var(--lime); color: var(--lime-ink); }
+.fx-add { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); font-weight: 650; font-size: 12.5px; cursor: pointer; }
+.fx-add:hover { border-color: var(--lime); }
+.fx-empty { display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.fx-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fx-layer { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--panel); }
+.fx-layer.off { opacity: .5; }
+.fx-layer.dragging { outline: 2px dashed var(--lime); }
+.fx-grip { color: var(--faint); cursor: grab; flex: none; }
+.fx-n { font: 700 11px ui-monospace, monospace; color: var(--muted); width: 14px; text-align: center; }
+.fx-eye { background: none; border: 0; color: var(--text); cursor: pointer; display: inline-flex; padding: 4px; }
+.fx-name { min-width: 130px; font-size: 13px; }
+.fx-layer input[type=color] { width: 34px; height: 28px; padding: 0; border: 1px solid var(--line-2); border-radius: 6px; background: none; }
+.fx-layer select { height: 30px; font-size: 12.5px; }
+.fx-amt { flex: 1; min-width: 140px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+.fx-amt input[type=range] { flex: 1; accent-color: var(--lime); }
+.fx-amt span { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.fx-btns { display: inline-flex; gap: 4px; flex: none; }
+.fx-foot { display: flex; align-items: center; gap: 10px; }

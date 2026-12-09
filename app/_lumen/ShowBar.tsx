@@ -1,4 +1,5 @@
 'use client';
+import { FxHost } from './VideoFxPanel';
 import { Circle, FolderOpen, Minus, Pause, Play, Plus, SkipBack } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { activeProduction, findTrack } from './acts';
@@ -318,5 +319,5 @@ function BarVideo({ track }: { track: Track }) {
   const L = useLumen();
   useSyncExternalStore(outputs.subscribe, () => outputs.version, () => 0);
   const level = wallLevel(L.show.videoWall);
-  return <div className="sb-video" title={`The back-wall video, live — as the wall shows it (${Math.round(level * 100)}%)`}>{src && <video ref={v} src={src} muted playsInline style={{ opacity: level }} />}</div>;
+  return <div className="sb-video" title={`The back-wall video, live — as the wall shows it (${Math.round(level * 100)}%)`}>{src && <video ref={v} src={src} muted playsInline style={{ opacity: level }} />}{src && <FxHost video={v} opacity={level} />}</div>;
 }

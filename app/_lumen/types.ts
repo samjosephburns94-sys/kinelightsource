@@ -210,6 +210,8 @@ export type LibraryMedia = MediaRef & { addedAt: string };
 export type Track = {
   id: number; name: string;
   audio?: MediaRef | null; video?: MediaRef | null;
+  /** Video effects for this piece's video, in place of the video file's own (missing = the file's). */
+  videoFx?: FxLayer[];
   /** A recording of the piece being performed, used to rehearse camera tracking in time with the track. */
   rehearsal?: MediaRef | null;
   /** How many dancers are in this piece (numbers 1…cast when tracking). */
@@ -252,6 +254,7 @@ export type Act = { id: number; name: string; tracks: Track[] };
  */
 export type LxChange = {
   id: number; actId: number; after: number | null; kind: 'house' | 'audio' | 'video' | 'wait' | 'break' | 'timer' | 'spotify' | 'fade' | 'mixer';
+  /** Video step: effects for its video, in place of the video file's own (missing = the file's). */ videoFx?: FxLayer[];
   /** Mixer: the Sound mixer's faders it fades to, over `secs`. Keys name the feed and what's in it, so they work on any
    *  Mac with the same feeds: "Foyer::show" (Kinelight's sound), "Foyer::com.spotify.client" (an app), "Foyer::master".
    *  Values 0–1. `mutes`: feeds it mutes (true) or unmutes (false). Faders not listed are left as they are. */ mixer?: { levels: Record<string, number>; mutes?: Record<string, boolean>; secs: number };
@@ -303,6 +306,8 @@ export type ShowState = {
    */
   cueMode?: 'normal' | 'tracking';
   videoMap?: VideoMap;
+  /** Video effects for each video file (by media id): layers applied in order, live, wherever the video shows. */
+  videoFx?: Record<string, FxLayer[]>;
   /**
    * Gobo pictures per light type and slot ("maker|model|channel|slot label" → picture): from Update gobos (a
    * "/gobo-pic/…" file kept by the bridge) or uploaded by hand (a small data: picture, never replaced by an update).
@@ -395,3 +400,6 @@ export type NetworkForm = {
 export type DiscoveredNode = { ip: string; shortName: string; longName: string; outputs: number[]; inputs: number[]; mac: string; bindIndex: number; sacn: boolean; at: number };
 export type OtherSource = { protocol: 'artnet' | 'sacn'; ip: string; name: string; universe: number; priority: number | null; at: number };
 export type BridgeStatus = { remote?: { osc: { port: number; last: { address: string; args: (number | string)[]; from: string; at: number; used: boolean } | null; lastOut?: { address: string; args: (number | string)[]; at: number } | null }; phoneConnected: boolean }; discovered?: DiscoveredNode[]; others?: OtherSource[]; sacnSources?: { ip: string; name: string; universes: number[]; at: number }[]; nodePings?: Record<string, { reachable: boolean; ms: number | null } | null>; controller?: { id: string; ageMs: number } | null; online: boolean; interfaces: { name: string; address: string; netmask: string }[]; settings: NetworkForm; latency: { reachable: boolean; ms: number | null }; framesSent: number; lastSentAt: string | null; universes: { universe: number; values: number[] }[] };
+
+/** One layer of a video's effects. `amount` 0..1 (Brightness, Contrast and Colour strength: 0.5 = as it is). */
+export type FxLayer = { id: number; kind: 'mono' | 'sepia' | 'invert' | 'brightness' | 'contrast' | 'saturate' | 'hue' | 'blur' | 'colour' | 'vignette' | 'mirror'; amount: number; off?: boolean; /** Colour layer: the colour and how it mixes with the picture. */ color?: string; blend?: 'color' | 'multiply' | 'screen' | 'overlay' | 'soft-light' };

@@ -1,4 +1,5 @@
 'use client';
+import { drawFx, fxNow } from './videoFx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -273,6 +274,11 @@ export default function StageView(props: StageViewProps) {
     const wallTex = new THREE.VideoTexture(wallVideo); wallTex.colorSpace = THREE.SRGBColorSpace;
     const wallIdle = new THREE.MeshBasicMaterial({ color: '#10161a' });
     const wallLive = new THREE.MeshBasicMaterial({ map: wallTex, toneMapped: false });
+    // With effects on the video (videoFx) the wall shows a canvas the frame is drawn onto, effects and all.
+    const fxCanvas = document.createElement('canvas'); fxCanvas.width = 640; fxCanvas.height = 360;
+    const fxCtx = fxCanvas.getContext('2d');
+    const fxTex = new THREE.CanvasTexture(fxCanvas); fxTex.colorSpace = THREE.SRGBColorSpace;
+    let fxDrawn = 0;
     // "Visuals": built-in moving content when no video is playing.
     const visuals = new WallVisuals();
     const wallVis = new THREE.MeshBasicMaterial({ map: visuals.texture, toneMapped: false });
@@ -467,6 +473,20 @@ export default function StageView(props: StageViewProps) {
       const live = cfg?.mode !== 'black' && !!key && key === wallSrcKey && wallVideo.readyState >= 2;
       visualsOn = !live && cfg?.mode === 'visuals';
       wallScreen.material = live ? wallLive : visualsOn ? wallVis : wallIdle;
+      if (live) {
+        const fx = fxNow(propsRef.current.show);
+        if (fx.length && fxCtx) {
+          // About 30 times a second, at the video's own shape.
+          const now = performance.now();
+          if (now - fxDrawn > 30) {
+            fxDrawn = now;
+            const vw = wallVideo.videoWidth || 640, vh = wallVideo.videoHeight || 360, h = Math.max(2, Math.round(640 * vh / vw));
+            if (fxCanvas.height !== h) { fxCanvas.height = h; fxTex.dispose(); }
+            drawFx(fxCtx, wallVideo, 640, h, fx); fxTex.needsUpdate = true;
+          }
+          if (wallLive.map !== fxTex) { wallLive.map = fxTex; wallLive.needsUpdate = true; }
+        } else if (wallLive.map !== wallTex) { wallLive.map = wallTex; wallLive.needsUpdate = true; }
+      }
       const bright = wallFade.now(cfg?.brightness ?? 1);   // part-way through a picture fade: where the fade has got to
       wallLive.color.setScalar(bright); wallVis.color.setScalar(bright);
       wallIdle.color.set(cfg?.mode === 'black' ? '#050606' : '#10161a');
@@ -1142,7 +1162,7 @@ export default function StageView(props: StageViewProps) {
       container.removeEventListener('pointerleave', onLeave);
       container.removeEventListener('dblclick', onDouble);
       window.removeEventListener('keydown', onKey, true);
-      wallVideo.pause(); wallVideo.removeAttribute('src'); wallTex.dispose(); visuals.dispose(); wallVis.dispose(); for (const id of [...sfxVis.keys()]) dropSfx(id);
+      wallVideo.pause(); wallVideo.removeAttribute('src'); wallTex.dispose(); fxTex.dispose(); visuals.dispose(); wallVis.dispose(); for (const id of [...sfxVis.keys()]) dropSfx(id);
       orbit.dispose(); plan.dispose();
       for (const o of fxObjs.values()) disposeFixture(o);
       renderer.dispose();

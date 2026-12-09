@@ -1,4 +1,5 @@
 'use client';
+import { setFxShow } from './_lumen/videoFx';
 import { appAudio, runScene } from './_lumen/appAudio';
 import { applySavedZoom } from './_lumen/zoom';
 import { replayMidi } from './_lumen/midiRec';
@@ -220,6 +221,7 @@ export default function Home() {
   useEffect(() => { engine.outputAllowed = !editMac; }, [editMac]);
   const [fixLater, setFixLater] = useState(false);
   const [show, setShowState] = useState<ShowState>(emptyShow);
+  setFxShow(show);   // the outputs and the 3D wall read the video effects from the show as it is now
   const [prog, setProgState] = useState<Programmer>({ levels: {}, vdim: {} });
   const [selection, setSelection] = useState<number[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
