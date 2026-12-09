@@ -29,7 +29,7 @@ import type { Act, Cue, Interval, LxChange, Production, Track } from './types';
 import { Button, Empty, PageHead } from './ui';
 import { downloadShow, pickShowFile, printCueSheet } from './showFile';
 import { PreShowButton } from './PreShowCheck';
-import { roColor, stepLabel, rowTimes, timerSecs, lxLen, mmss, spotifySecs, SPOTIFY_ACTIONS, spotifyUriOf, fadeSecs, fadeTargetLine, fadeChoices, FADE_WHAT } from './runningOrder';
+import { roColor, stepLabel, rowTimes, timerSecs, lxLen, mmss, spotifySecs, SPOTIFY_ACTIONS, spotifyName, spotifyUriOf, fadeSecs, fadeTargetLine, fadeChoices, FADE_WHAT } from './runningOrder';
 import { stepPeaks } from './peakCache';
 import { makeWaveform, useWave, waveBars, waveNow } from './waveform';
 import { drawStage, type StageEvent } from './stageDraw';
@@ -175,7 +175,7 @@ export default function CuesPage() {
     if (at < 0) { const last = rest.map((x, i) => (x.actId === item.actId && x.after === item.after ? i : -1)).filter((i) => i >= 0).at(-1); at = last != null ? last + 1 : rest.length; }
     rest.splice(at, 0, item); return rest;
   };
-  const addLx = (actId: number, after?: number, kind: LxChange['kind'] = 'house', beforeId?: number | null) => {
+  const addLx = (actId: number, after?: number | null, kind: LxChange['kind'] = 'house', beforeId?: number | null) => {
     const presets = show.house?.presets || [];
     if (kind === 'house' && !presets.length) { L.notify('Make house presets on the House lights screen first (Preshow, Show, Interval…)'); }
     const act = prod?.acts.find((a) => a.id === actId);
@@ -733,7 +733,7 @@ export default function CuesPage() {
   );
 }
 
-type LxApi = { prod: (fn: (p: Production) => Production) => void; track: (id: number, p: Partial<Track>) => void; interval: (actId: number, p: Partial<Interval>) => void; at: (actId: number, after: number | null) => LxChange[]; edit: (id: number, p: Partial<LxChange>) => void; remove: (id: number) => void; add: (actId: number, after?: number) => void; choose: (x: LxChange) => void; del: (t: Track) => void };
+type LxApi = { prod: (fn: (p: Production) => Production) => void; track: (id: number, p: Partial<Track>) => void; interval: (actId: number, p: Partial<Interval>) => void; at: (actId: number, after: number | null) => LxChange[]; edit: (id: number, p: Partial<LxChange>) => void; remove: (id: number) => void; add: (actId: number, after?: number | null, kind?: LxChange['kind'], beforeId?: number | null) => void; choose: (x: LxChange) => void; del: (t: Track) => void };
 type AddKind = 'piece' | LxChange['kind'];
 /** Where a dragged Add button would go: a piece at a place in an act, or a step in a gap (`after` null) / after a piece. */
 type DropAt = { kind: 'piece'; actId: number; index: number } | { kind: 'step'; actId: number; after: number | null; /** Goes just before this step in the same place (none = at the end). */ beforeId?: number | null };
@@ -806,6 +806,10 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
     window.setTimeout(wait, 75);
   };
   const { nd, aim, drop, slot, overPiece } = dz;
+  // Edit mode: the step picked in the running order is edited in the panel down the right.
+  const [selId, setSel] = useState<number | null>(null);
+  const selLx = !showMode && selId != null ? (prod.lx || []).find((x) => x.id === selId) : undefined;
+  useEffect(() => { if (showMode) setSel(null); }, [showMode]);
   // Ticks while something is running, so the fills and countdowns move.
   const ro = L.steps.ro, cueRun = L.cues.run;
   const [{ now: liveNow, pnow: livePnow }, setNow] = useState(() => ({ now: Date.now(), pnow: 0 }));
@@ -855,20 +859,46 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
    * running, so they share a row (side by side, with the delay between them). The follow after the last one is shown
    * under the row as usual.
    */
+  const lineOf = (x: LxChange) => L.steps.lines.find((l) => l.kind === 'step' && l.lx.id === x.id)?.n;
+  /** "+ with GO": a new step that goes at the same moment as the ones in this row. */
+  const addWith = (e: React.MouseEvent, g: LxChange[]) => {
+    const last = g.at(-1)!, list = lx.at(last.actId, last.after), k = list.findIndex((x) => x.id === last.id), before = list[k + 1]?.id ?? null;
+    const add = (kind: LxChange['kind']) => {
+      const id = Math.max(0, ...(prod.lx || []).map((x) => x.id)) + 1;
+      lx.edit(last.id, { follow: 0, followEnd: false });
+      lx.add(last.actId, last.after, kind, before);
+      setSel(id);
+    };
+    L.openMenu(e, 'Add a step that goes with this GO', ([['house', 'House lights'], ['audio', 'Audio'], ['video', 'Video'], ['spotify', 'Spotify'], ['fade', 'Fade'], ['mixer', 'Mixer'], ['timer', 'Timer']] as const).map(([kind, label]) => ({ label, run: () => add(kind) })));
+  };
+  /**
+   * Steps that go together: a step whose follow counts from when it starts sets the next one going while it is still
+   * running, so they share a row — one GO, one number — each one a small card. The follow after the last one is shown
+   * under the row as usual. Edit mode: click a card to change it in the panel on the right.
+   */
   const rows = (list: LxChange[]) => {
     const groups: LxChange[][] = [];
-    for (const x of list) { const g = groups.at(-1), prev = g?.at(-1); if (g && prev && prev.follow != null && followsFromStart(prev)) g.push(x); else groups.push([x]); }
+    for (const x of list) { const g = groups.at(-1), prev = g?.at(-1); if (g && prev && prev.kind !== 'break' && x.kind !== 'break' && prev.follow != null && followsFromStart(prev)) g.push(x); else groups.push([x]); }
     return groups.map((g) => {
-      if (g.length === 1) return row(g[0]);
-      const last = g.at(-1)!, f = followParts(L.show, last);
-      return <Fragment key={`t${g[0].id}`}>
-        {slot({ kind: 'step', actId: g[0].actId, after: g[0].after, beforeId: g[0].id })}
-        <div className="lx-together" title="These go together: each one sets the next going from when it starts">
-          {g.map((x, i) => <div key={x.id} className="lx-together-item">
-            {i > 0 && <span className="lx-together-delay" title={`Goes ${g[i - 1].follow ? `${g[i - 1].follow} s after` : 'with'} the one before starts`}>{g[i - 1].follow ? `+${g[i - 1].follow} s` : 'with'}</span>}
-            {i > 0 && slot({ kind: 'step', actId: x.actId, after: x.after, beforeId: x.id })}
-            <LxRow lx={x} prod={prod} edit={lx.edit} remove={lx.remove} choose={lx.choose} dragging={newDrag?.moveId === x.id} dropProps={dz.onStep(x)} progress={stepP(x)} nextAuto={nextT?.lx === x.id} big={bigKey === `lx${x.id}` || preKey === `lx${x.id}`} preload={preKey === `lx${x.id}` ? preStyle : undefined} showMode={showMode} />
-          </div>)}
+      if (g.length === 1 && g[0].kind === 'break') return row(g[0]);
+      const first = g[0], last = g.at(-1)!, f = followParts(L.show, last);
+      const nums = g.map(lineOf).filter((n): n is number => n != null), n = nums[0], pos = L.steps.pos;
+      const live = g.some((x) => stepP(x) != null);
+      const state = live ? 'live' : nums.length && nums.every((k) => k <= pos + 1) ? 'done' : n === pos + 2 ? 'next' : '';
+      return <Fragment key={`g${first.id}`}>
+        {slot({ kind: 'step', actId: first.actId, after: first.after, beforeId: first.id })}
+        <div className={'go-row' + (state ? ' ' + state : '') + (showMode ? ' show' : '')} title={g.length > 1 ? `One GO runs these ${g.length} together` : undefined}>
+          <div className="go-num"><small>{state === 'next' ? 'NEXT' : state === 'live' ? 'NOW' : 'GO'}</small><b>{n ?? '–'}</b></div>
+          <div className="go-cards">
+            {g.map((x, i) => <Fragment key={x.id}>
+              {i > 0 && g[i - 1].follow ? <span className="go-wait" title="Goes this long after the one before starts">+{g[i - 1].follow} s</span> : null}
+              {i > 0 && slot({ kind: 'step', actId: x.actId, after: x.after, beforeId: x.id })}
+              <StepCard lx={x} prod={prod} len={stepLenOf(x)} progress={stepP(x)} nextAuto={nextT?.lx === x.id} big={bigKey === `lx${x.id}` || preKey === `lx${x.id}`} preload={preKey === `lx${x.id}` ? preStyle : undefined}
+                dropProps={dz.onStep(x)} sel={selId === x.id} pick={showMode ? undefined : () => setSel((s) => (s === x.id ? null : x.id))} remove={lx.remove} showMode={showMode} />
+            </Fragment>)}
+            {!showMode && <button type="button" className="go-add" onClick={(e) => addWith(e, g)} title="Add a step that goes at the same moment as this GO">+ with GO{n != null ? ` ${n}` : ''}</button>}
+          </div>
+          {showMode && <button className="ro-play-here go-play" onClick={() => L.steps.run(first)} title="Play from here — the show carries on from this line"><Play size={12} />Play from here</button>}
         </div>
         {f && <FollowGap parts={f} left={countdown(ro?.lxId === last.id)} total={ro?.nextLen} />}
       </Fragment>;
@@ -876,7 +906,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
   };
   if (!L.cues.list.length && !prod.acts.some((a) => a.tracks.length)) return <Empty icon={<ListOrdered size={20} />} title="No cues yet" text="Add a piece to an act on the left (or import its track), set the lights on Control, then press Record cue. Cues not in a piece run first." />;
   return (
-    <div className="running-order">
+    <div className={'running-order' + (selLx ? ' has-panel' : '')}>
       <div className="ro-pinned">
         <RoGo prod={prod} now={now} pnow={pnow} locked={!!showMode} calls={<CallBoard prod={prod} edit={lx.prod} showMode={showMode} />} />
         <RoJump prod={prod} />
@@ -901,10 +931,11 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
             <Fragment key={t.id}>
             {slot({ kind: 'piece', actId: act.id, index: i })}
             <details id={`ro-piece-${t.id}`} data-big={`p${t.id}`} data-dz={`piece:${act.id}:${i}`} style={{ ...(player.track?.id === t.id && (player.duration || t.duration) ? { '--ro-p': `${Math.min(100, (player.time / (player.duration || t.duration)) * 100)}%` } : {}), ...(preKey === `p${t.id}` ? preStyle : {}) } as React.CSSProperties} className={'panel cue-panel ro-piece' + (player.track?.id === t.id ? ' ro-active' : '') + (focus === t.id ? ' ro-focus' : '') + (bigKey === `p${t.id}` || preKey === `p${t.id}` ? ' ro-big' : '') + (preKey === `p${t.id}` ? ' ro-preload' : '') + (nextT && nextT.lx == null && nextT.piece === t.id && player.track?.id !== t.id ? ' ro-next-auto' : '')} onDragOver={(e) => overPiece(e, act, i)} onDrop={drop}>
-              <summary className="song-title"><h3><b>{ai + 1}.{i + 1}</b>{t.name}<small className="ro-count">{cuesOf(t.id).length} cue{cuesOf(t.id).length === 1 ? '' : 's'}</small></h3>{(t.audio || t.video) && <small className="ro-trackinfo"><Music size={11} />{t.bpm ? `${t.bpm} BPM` : 'track'}{t.autoplay ? ' · plays with first cue' : ''}</small>}{(() => { const d = t.duration || t.audio?.duration || t.video?.duration || 0; const len = Math.max(0, (t.trimEnd || d) - (t.trimStart || 0)); return len > 0 ? <small className="ro-dur" title={t.trimStart || t.trimEnd ? 'Length (trimmed)' : 'Length'}>{Math.floor(len / 60)}:{String(Math.round(len % 60)).padStart(2, '0')}</small> : null; })()}{soundFileOf(t) && <LevelCtl compact mediaId={soundFileOf(t)!} />}<button className="link-btn" onClick={(e) => { e.preventDefault(); L.steps.runPiece(t.id); }} title="Run the show from this piece's first cue"><Play size={11} />Run from here</button><button className="link-btn ro-open" onClick={(e) => { e.preventDefault(); open(t.id); }}>Open</button><button className="mini-btn danger" onClick={(e) => { e.preventDefault(); lx.del(t); }} title="Delete this piece (it moves to Deleted pieces)" aria-label={`Delete ${t.name}`}><Trash2 size={12} /></button>
+              <summary className="song-title"><h3><b>{ai + 1}.{i + 1}</b>{t.name}<small className="ro-count">{cuesOf(t.id).length} cue{cuesOf(t.id).length === 1 ? '' : 's'}</small></h3>{(t.audio || t.video) && <small className="ro-trackinfo"><Music size={11} />{t.bpm ? `${t.bpm} BPM` : 'track'}{t.autoplay ? ' · plays with first cue' : ''}</small>}{(() => { const d = t.duration || t.audio?.duration || t.video?.duration || 0; const len = Math.max(0, (t.trimEnd || d) - (t.trimStart || 0)); return len > 0 ? <small className="ro-dur" title={t.trimStart || t.trimEnd ? 'Length (trimmed)' : 'Length'}>{Math.floor(len / 60)}:{String(Math.round(len % 60)).padStart(2, '0')}</small> : null; })()}{!showMode && <>{soundFileOf(t) && <LevelCtl compact mediaId={soundFileOf(t)!} />}<button className="link-btn" onClick={(e) => { e.preventDefault(); L.steps.runPiece(t.id); }} title="Run the show from this piece's first cue"><Play size={11} />Run from here</button><button className="link-btn ro-open" onClick={(e) => { e.preventDefault(); open(t.id); }}>Open</button><button className="mini-btn danger" onClick={(e) => { e.preventDefault(); lx.del(t); }} title="Delete this piece (it moves to Deleted pieces)" aria-label={`Delete ${t.name}`}><Trash2 size={12} /></button></>}
+                {showMode && <small className="ro-starts">{t.autoNext != null ? `then next in ${t.autoNext} s` : ''}</small>}
                 <button className="ro-play-here piece" onClick={(e) => { e.preventDefault(); L.steps.runPiece(t.id); }} title="Play from here — the show carries on from this piece's first cue"><Play size={12} />Play from here</button>
-                <FollowCtl right value={t.autoNext ?? null} mem={t.autoNextMem} set={(v, mem) => lx.track(t.id, { autoNext: v, ...(mem != null ? { autoNextMem: mem } : {}) })} compact fromLabel={t.autoNextStart ? 'from when it starts' : 'after it ends'} toggleFrom={() => lx.track(t.id, { autoNextStart: !t.autoNextStart })}  pop={t.popNext} togglePop={() => lx.track(t.id, { popNext: !t.popNext })} />
-                <TimeCtl value={t.at} set={(v) => lx.track(t.id, { at: v })} />
+                {!showMode && <FollowCtl right value={t.autoNext ?? null} mem={t.autoNextMem} set={(v, mem) => lx.track(t.id, { autoNext: v, ...(mem != null ? { autoNextMem: mem } : {}) })} compact fromLabel={t.autoNextStart ? 'from when it starts' : 'after it ends'} toggleFrom={() => lx.track(t.id, { autoNextStart: !t.autoNextStart })}  pop={t.popNext} togglePop={() => lx.track(t.id, { popNext: !t.popNext })} />}
+                {!showMode && <TimeCtl value={t.at} set={(v) => lx.track(t.id, { at: v })} />}
                 <PieceStrip track={t} cues={cuesOf(t.id)} live={bigKey === `p${t.id}`} seek={showMode ? (sec) => seekPiece(t.id, sec) : undefined} locked={showMode} /></summary>
               {showMode
                 ? <div className="ro-cue-pills">{cuesOf(t.id).map((c) => { const ln = L.steps.lines.find((l) => l.kind === 'cue' && l.cue.id === c.id); const done = !!ln && ln.n <= L.steps.pos + 1, now = !!ln && ln.n === L.steps.pos + 1;
@@ -927,6 +958,7 @@ function RunningOrder({ prod, loose, cuesOf, open, lx, dz, newDrag, moveStep, fo
         dragging={!!nd && nd !== 'piece'} slot={slot({ kind: 'step', actId: POST_SHOW, after: null })}
         drop={{ active: false, onDragOver: (e) => { const last = prod.acts.at(-1)!; aim(e, nd === 'piece' ? { kind: 'piece', actId: last.id, index: last.tracks.length } : { kind: 'step', actId: POST_SHOW, after: null }); }, onDrop: drop }} />}
       </div>
+      {selLx && <StepPanel lx={selLx} prod={prod} n={lineOf(selLx)} before={(() => { const l = lx.at(selLx.actId, selLx.after), k = l.findIndex((x) => x.id === selLx.id); return k > 0 ? l[k - 1] : undefined; })()} api={lx} close={() => setSel(null)} />}
     </div>
   );
 }
@@ -1753,5 +1785,76 @@ export function CueListPage() {
       </PageHead>
       <CueTable cues={cues} sort="piece" empty={piece ? 'No cues in this piece yet — set the lights and press Record cue (Q).' : 'No cues yet.'} />
     </div>
+  );
+}
+
+const STEP_TAG: Record<LxChange['kind'], string> = { house: 'House', audio: 'Audio', video: 'Video', wait: 'Wait', break: 'Break', timer: 'Timer', spotify: 'Spotify', fade: 'Fade', mixer: 'Mixer' };
+/** What a step does, in a few plain words, for its card ("To Show", "Addict House, up to 40%", "Video out, then stop"). */
+function stepWords(show: import('./types').ShowState, lx: LxChange): string {
+  if (lx.kind === 'house') { const p = show.house?.presets?.find((x) => x.id === lx.preset); return lx.note || (p ? `To ${p.name}` : 'Choose a preset'); }
+  if (lx.kind === 'spotify') {
+    const sp = lx.spotify; if (lx.note) return lx.note; if (!sp) return 'Choose what it does';
+    const name = sp.uri ? spotifyName(show, sp.uri) : '';
+    return sp.action === 'playUri' ? `Play ${name || 'a playlist'}` : sp.action === 'fadeIn' ? `${name || 'Play'}, up to ${sp.volume ?? 80}%` : sp.action === 'fade' ? `Down to ${sp.volume ?? 30}%` : sp.action === 'fadeStop' ? 'Fade out and stop' : sp.action === 'volume' ? `Volume ${sp.volume ?? 80}%` : sp.action === 'shuffle' ? `Shuffle ${sp.on ? 'on' : 'off'}` : SPOTIFY_ACTIONS.find((a) => a.id === sp.action)?.name || 'Spotify';
+  }
+  if (lx.kind === 'fade') { if (lx.note) return lx.note; const f = lx.fadeOf, to = f?.to ?? 0, what = FADE_WHAT[f?.what ?? 'sound']; const W = what[0].toUpperCase() + what.slice(1); return to === 0 ? `${W} out${f?.stop ? ', then stop' : ''}` : `${W} to ${to}%`; }
+  if (lx.kind === 'mixer') { const n = Object.keys(lx.mixer?.levels || {}).length; return lx.note || (n ? `${n} fader${n === 1 ? '' : 's'}` : 'Set the levels'); }
+  if (lx.kind === 'timer') return lx.note || (lx.timerUntil ? `Until ${lx.timerUntil}` : mmss(lx.timer ?? 300));
+  if (lx.kind === 'wait') return lx.note || `Wait ${lx.wait ?? 10} s`;
+  if (lx.kind === 'break') return lx.note || 'Break';
+  return lx.note || lx.media?.name.replace(/\.[^.]+$/, '') || `Choose ${lx.kind === 'audio' ? 'the audio' : 'a video'}`;
+}
+const secsTxt = (len: number) => (len >= 60 ? `${Math.floor(len / 60)}:${String(Math.round(len % 60)).padStart(2, '0')}` : `${Math.round(len * 10) / 10} s`);
+
+/** One step as a small coloured card: its kind, what it does in a few words, and how long. */
+function StepCard({ lx, prod, len, progress, nextAuto, big, preload, dropProps, sel, pick, remove, showMode }: { lx: LxChange; prod: Production; len: number; progress?: number; nextAuto?: boolean; big?: boolean; preload?: React.CSSProperties; dropProps?: { onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void }; sel?: boolean; pick?: () => void; remove: (id: number) => void; showMode?: boolean }) {
+  const L = useLumen();
+  const playing = L.steps.playing === lx.id || L.steps.alongside.includes(lx.id);
+  const timerLeft = lx.kind === 'timer' && progress != null && progress < 1 ? (L.steps.ro?.lxId === lx.id ? L.steps.ro.len : timerSecs(lx)) * (1 - progress) : null;
+  const time = timerLeft != null ? `${mmss(timerLeft)} left` : lx.kind === 'video' && lx.loop ? 'loops' : len ? secsTxt(len) : lx.kind === 'house' || lx.kind === 'fade' ? 'snap' : '';
+  const menu = (e: React.MouseEvent) => L.openMenu(e, stepLabel(L.show, lx), [
+    playing ? { label: 'Stop', run: () => L.steps.stop(lx.id) } : { label: 'Run now', run: () => L.steps.run(lx) },
+    ...(showMode ? [] : ['sep' as const, { label: 'Delete', danger: true, run: () => remove(lx.id) }]),
+  ]);
+  void prod;
+  const body = <><span className="sc-kind">{STEP_TAG[lx.kind]}</span><span className="sc-what">{stepWords(L.show, lx)}</span>{time && <span className="sc-time">{time}</span>}</>;
+  const cls = 'lx-row step-card kind-' + lx.kind + (progress != null ? ' ro-active' : '') + (nextAuto ? ' ro-next-auto' : '') + (big ? ' ro-big' : '') + (preload ? ' ro-preload' : '') + (sel ? ' sel' : '') + (playing ? ' playing' : '');
+  const style = { ...(progress != null ? { '--ro-p': `${progress * 100}%` } : {}), ...(preload || {}) } as React.CSSProperties;
+  return pick
+    ? <button type="button" {...dropProps} onContextMenu={menu} data-big={`lx${lx.id}`} data-dz={`step:${lx.actId}:${lx.after ?? 'null'}:${lx.id}`} className={cls} style={style} onClick={pick} title="Click to change it">{body}</button>
+    : <div {...dropProps} onContextMenu={menu} data-big={`lx${lx.id}`} data-dz={`step:${lx.actId}:${lx.after ?? 'null'}:${lx.id}`} className={cls} style={style}>{body}</div>;
+}
+
+/**
+ * Edit mode: the step picked in the running order, changed in a panel down the right — when it starts (with the GO
+ * before it, a few seconds after, when the one before ends, or on its own GO), then everything else about it.
+ */
+function StepPanel({ lx, prod, n, before, api, close }: { lx: LxChange; prod: Production; n?: number; before?: LxChange; api: LxApi; close: () => void }) {
+  const mode = !before || before.kind === 'break' ? null : before.follow == null ? 'own' : followsFromStart(before) ? (before.follow ? 'wait' : 'with') : 'after';
+  const canFromStart = !!before && !(before.kind === 'video' && before.loop);
+  const set = (m: 'with' | 'wait' | 'after' | 'own') => {
+    if (!before) return;
+    if (m === 'own') api.edit(before.id, { follow: null, ...(before.follow != null ? { followMem: before.follow } : {}) });
+    else if (m === 'with') api.edit(before.id, { follow: 0, followEnd: false });
+    else if (m === 'wait') api.edit(before.id, { follow: before.follow || before.followMem || 2, followEnd: false });
+    else api.edit(before.id, { follow: 0, followEnd: undefined });
+  };
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !(e.target as HTMLElement)?.closest?.('input, select, textarea')) close(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [close]);
+  return (
+    <aside className={'step-panel kind-' + lx.kind} aria-label="Change this step">
+      <div className="sp-head"><span className="sp-kind">{STEP_TAG[lx.kind]}</span>{n != null && <small>line {n}</small>}<span style={{ flex: 1 }} /><button className="mini-btn" onClick={close} title="Close (Esc)" aria-label="Close">×</button></div>
+      {mode && <div className="sp-starts">
+        <span>Starts</span>
+        <div className="sp-seg">
+          {canFromStart && <button className={mode === 'with' ? 'on' : ''} onClick={() => set('with')} title="At the same moment as the one before it — they share a row and a GO">With GO</button>}
+          {canFromStart && <button className={mode === 'wait' ? 'on' : ''} onClick={() => set('wait')} title="A few seconds after the one before starts">After a wait</button>}
+          <button className={mode === 'after' ? 'on' : ''} onClick={() => set('after')} title="When the one before has finished">When it ends</button>
+          <button className={mode === 'own' ? 'on' : ''} onClick={() => set('own')} title="Waits for its own GO">Own GO</button>
+        </div>
+        {mode === 'wait' && <label className="sp-wait">Seconds after the one before<input type="number" min={0} step={0.5} value={before!.follow ?? 0} onChange={(e) => api.edit(before!.id, { follow: Math.max(0, Number(e.target.value) || 0), followEnd: false })} /></label>}
+        <small>{mode === 'with' ? 'Goes at the same moment as the one before.' : mode === 'wait' ? `Goes ${before!.follow} s after the one before starts.` : mode === 'after' ? 'Goes by itself when the one before has finished.' : 'Waits for its own GO.'}</small>
+      </div>}
+      <LxRow lx={lx} prod={prod} edit={api.edit} remove={(id) => { api.remove(id); close(); }} choose={api.choose} />
+    </aside>
   );
 }

@@ -4935,3 +4935,56 @@ div.mp-sec:not(.mp-sec-head):hover { background: var(--lime-soft); }
   .acts-side > *, .acts-side .act-block, .acts-side .lx-row { min-width: 0; max-width: 100%; }
   .shows-layout > .shows-main { position: relative; z-index: 1; min-width: 0; }
 }
+
+/* Running order: one row per GO — a number, then the steps it runs as small coloured cards (Dec 2026) */
+.go-row { display: flex; align-items: stretch; gap: 10px; margin: 8px 0; }
+.go-num { width: 58px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+.go-num small { font-size: 9.5px; font-weight: 800; letter-spacing: .1em; color: var(--muted); }
+.go-num b { font: 800 19px ui-monospace, 'JetBrains Mono', monospace; }
+.go-row.next .go-num { border: 2px solid var(--lime); }
+.go-row.next .go-num small { color: var(--lime); }
+.go-row.live .go-num { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); }
+.go-row.live .go-num small { color: var(--lime-ink); }
+.go-row.done { opacity: .55; }
+.go-row.next .go-cards { outline: 1px solid color-mix(in srgb, var(--lime) 55%, transparent); outline-offset: 4px; border-radius: 12px; }
+.go-cards { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.lx-row.step-card { flex: 1 1 190px; max-width: 360px; margin: 0; padding: 9px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; border-radius: 12px; font: inherit; color: var(--text); cursor: default; }
+button.lx-row.step-card { cursor: pointer; }
+button.lx-row.step-card:hover { filter: brightness(1.15); }
+.lx-row.step-card.sel { box-shadow: 0 0 0 2px var(--lime); }
+.step-card .sc-kind { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--ro-c); }
+.step-card .sc-what { font-size: 14px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.step-card .sc-time { font-size: 12px; color: var(--muted); }
+.lx-row.step-card.ro-big { padding: 12px 14px; }
+.lx-row.step-card.ro-big .sc-what { font-size: 17px; }
+.go-row.show .lx-row.step-card .sc-what { font-size: 15.5px; }
+.go-wait { align-self: center; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 6px; border: 1px dashed var(--line-2); border-radius: 999px; }
+.go-add { flex: 0 1 150px; min-height: 58px; border: 1px dashed var(--line-2); border-radius: 12px; background: transparent; color: var(--muted); font-weight: 650; font-size: 12.5px; cursor: pointer; }
+.go-add:hover { color: var(--text); border-color: var(--lime); }
+.go-play { align-self: center; flex: none; }
+.ro-starts { font-size: 11.5px; color: var(--muted); }
+
+/* Edit mode: the step being changed, in a panel down the right */
+.running-order.has-panel { padding-right: 376px; }
+.step-panel { position: fixed; z-index: 60; right: 16px; top: calc(var(--top, 56px) + 12px); bottom: 16px; width: 356px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 16px; border: 1px solid var(--line-2); background: var(--panel); box-shadow: 0 18px 50px #0009; }
+.step-panel.kind-house { --ro-c: var(--ro-house, #f5b82e); } .step-panel.kind-audio { --ro-c: var(--ro-audio, #38bdf8); } .step-panel.kind-video { --ro-c: var(--ro-video, #c084fc); } .step-panel.kind-wait { --ro-c: var(--ro-wait, #94a3b8); } .step-panel.kind-timer { --ro-c: var(--ro-timer, #2dd4bf); } .step-panel.kind-spotify { --ro-c: var(--ro-spotify, #1db954); } .step-panel.kind-fade { --ro-c: var(--ro-fade, #f472b6); } .step-panel.kind-mixer { --ro-c: var(--ro-mixer, #a3a3a3); }
+.sp-head { display: flex; align-items: center; gap: 10px; }
+.sp-kind { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ro-c); }
+.sp-head small { color: var(--muted); }
+.sp-starts { display: grid; gap: 8px; }
+.sp-starts > span { font-size: 12px; color: var(--muted); }
+.sp-starts > small { font-size: 12px; color: var(--muted); }
+.sp-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sp-seg button { min-height: 38px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--bg); color: var(--text); font-weight: 650; font-size: 12.5px; cursor: pointer; }
+.sp-seg button.on { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 800; }
+.sp-wait { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.sp-wait input { width: 70px; }
+/* The step's own controls, stacked to fit the panel */
+.step-panel .lx-row { flex-direction: column; align-items: stretch; margin: 0; padding: 12px; gap: 10px; }
+.step-panel .lx-row > .ro-n { display: none; }
+.step-panel .lx-row > * { max-width: 100%; }
+.step-panel .lx-row label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.step-panel .lx-row .lx-note { width: 100%; }
+@media (max-width: 900px) { .running-order.has-panel { padding-right: 0; } .step-panel { left: 12px; right: 12px; width: auto; top: auto; max-height: 70vh; } }
+.lx-row.kind-mixer { --ro-c: var(--ro-mixer, #a3a3a3); --ro-i: var(--ro-mixer-ink, #111); }
+.step-panel .lx-row .lx-note { flex: 0 0 auto; height: 36px; min-height: 36px; }
