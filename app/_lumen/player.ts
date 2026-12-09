@@ -359,6 +359,9 @@ export class ShowPlayer {
       // Who's being followed at this point: the last tracking event before here.
       const fol = ev.filter((e) => e.kind === 'follow' && e.spots && e.time <= time + 1e-6).sort((x, y) => x.time - y.time).at(-1);
       if (fol) a.follow?.(fol.spots!);
+      // House lights: jumping into a piece puts them where its House lane has left them by here, at once (nothing
+      // before here: they stay as they are).
+      if (this.track && this.track.id > 0) { const hs = ev.filter((e) => e.kind === 'house' && e.preset != null && e.time <= time + 1e-6).sort((x, y) => x.time - y.time).at(-1); if (hs && time > hs.time + 0.05) a.house?.(hs.preset!, 0); }
       if (this.playing || this.showHold) a.seeked?.(time, from);
     }
     this.applyTempo();
@@ -464,7 +467,8 @@ export class ShowPlayer {
     if (e.kind === 'fxStop' && a.fxStopEvent) a.fxStopEvent(e);
     else if (e.kind === 'fxStop') { const was = len ? a.currentEffects?.() : undefined; a.fxStop(); if (len && was !== undefined) this.after(len, () => a.restoreEffects?.(was)); }
     if (e.kind === 'follow' && e.spots) { const was = len ? a.currentSpots?.() : undefined; a.follow?.(e.spots); if (len && was) this.after(len, () => a.follow?.(was)); }
-    // (The House lane is off on the timeline for now — house changes live in the running order.)
+    // House lights lane: go to a house preset (its own fade unless the event gives one).
+    if (e.kind === 'house' && e.preset != null) a.house?.(e.preset, e.fade);
     if (e.kind === 'pyro' && (e.ref != null || e.group != null)) {
       const ms = Math.max(100, (e.duration || 0.5) * 1000);
       if (a.pyroEvent) { a.pyroEvent(e, true); setTimeout(() => a.pyroEvent!(e, false), ms); }

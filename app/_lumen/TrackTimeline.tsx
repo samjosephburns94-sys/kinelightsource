@@ -316,6 +316,7 @@ export function Timeline({ track, editTrack, compact, initialSel = null }: { tra
   const addAt = (kind: TimelineEvent['kind'], time = t) => {
     if (kind === 'midi') { L.notify('MIDI moves are recorded: turn on REC, play the track and use your controller'); return; }
     const ref = pick[kind];
+    if (kind === 'house' && !(L.show.house?.presets || []).length) { L.notify('Make a house-lights preset first (House page), then add it here'); return; }
     if ((kind === 'cue' || kind === 'look' || kind === 'pyro' || kind === 'house') && (ref === '' || ref == null)) { L.notify(`Choose which ${kind === 'pyro' ? 'unit or group' : kind === 'house' ? 'house preset' : kind} to add first`); return; }
     // Pyro lane: a negative pick is a group of devices.
     const grp = kind === 'pyro' && typeof ref === 'number' && ref < 0 ? -ref : undefined;
