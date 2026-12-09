@@ -5019,3 +5019,11 @@ button.lx-row.step-card:hover { filter: brightness(1.15); }
 .fx-amt span { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .fx-btns { display: inline-flex; gap: 4px; flex: none; }
 .fx-foot { display: flex; align-items: center; gap: 10px; }
+
+/* Sound mixer inputs (Dec 2026) */
+.mx-smute { margin-top: 4px; width: 28px; height: 22px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: 800 11px Inter, system-ui, sans-serif; cursor: pointer; }
+.mx-smute.on { background: #ef4444; border-color: #ef4444; color: #fff; }
+.mx-strip.src-muted .mx-fader { opacity: .45; }
+.mx-addin { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel-2); margin: 8px 0; }
+.mx-addin label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.mx-src-name { width: 150px; font-weight: 700; }

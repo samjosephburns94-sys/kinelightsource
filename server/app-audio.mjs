@@ -1,5 +1,6 @@
 // Sound mixer: feeds (FOH, the foyer, a second room…), each an output and channel pair with its own master, and the
-// sources mixed into each one at their own level — Kinelight's show sound and apps (Spotify, Apple Music, a browser…).
+// sources mixed into each one at their own level — Kinelight's show sound, apps (Spotify, Apple Music, a browser…) and
+// inputs (a microphone or line in: one channel or a pair of an input device). A source can be muted everywhere at once.
 //
 // The main feed is where Kinelight's own sound already plays (Settings › Sound output): there Kinelight plays exactly as
 // it always has, and only apps are added by the helper. In every other feed, Kinelight's sound is a copy. The work is
@@ -33,16 +34,20 @@ const cleanFeed = (f, i) => ({
   output: String(f?.output || '').slice(0, 300), outputName: String(f?.outputName || '').slice(0, 120),
   channel: int(f?.channel, 0, 62, 0), level: clamp(f?.level, 0, 1, 1), mute: !!f?.mute, main: !!f?.main,
 });
-const cleanSource = (s, i) => ({
+const cleanSource = (s, i) => s?.kind === 'input' ? {
+  id: int(s?.id, 1, 999, i + 1), kind: 'input', bundle: '', name: String(s?.name || 'Input').slice(0, 120),
+  input: String(s?.input || '').slice(0, 300), inputName: String(s?.inputName || '').slice(0, 120),
+  channel: int(s?.channel, 0, 63, 0), stereo: !!s?.stereo, boost: clamp(s?.boost, 0, 24, 0), mute: !!s?.mute,
+} : {
   id: int(s?.id, 1, 999, i + 1), bundle: String(s?.bundle || '').slice(0, 200), name: String(s?.name || '').slice(0, 120),
-  boost: clamp(s?.boost, 0, 18, 0),
-});
+  boost: clamp(s?.boost, 0, 18, 0), mute: !!s?.mute,
+};
 export function cleanMixer(m) {
   const feeds = (Array.isArray(m?.feeds) ? m.feeds : []).slice(0, 8).map(cleanFeed);
   // Exactly one main feed (where Kinelight's own sound plays), if there are any feeds.
   if (feeds.length && !feeds.some((f) => f.main)) feeds[0].main = true;
   let seen = false; for (const f of feeds) { if (f.main && seen) f.main = false; if (f.main) seen = true; }
-  const sources = (Array.isArray(m?.sources) ? m.sources : []).slice(0, 15).map(cleanSource).filter((s) => s.id !== KINELIGHT && s.bundle);
+  const sources = (Array.isArray(m?.sources) ? m.sources : []).slice(0, 15).map(cleanSource).filter((s) => s.id !== KINELIGHT && (s.kind === 'input' ? s.input : s.bundle));
   const sends = {};
   for (const [k, v] of Object.entries(m?.sends || {})) {
     const [f, s] = k.split(':').map(Number);
@@ -56,7 +61,7 @@ export function createAppAudio({ supportDir }) {
   let mixer = { feeds: [], sources: [], sends: {} };
   /** Kinelight's own Sound output level and mute, from the page: the main feed's master, and what a copy is made from. */
   let main = { volume: 1, muted: false };
-  let helper = null, out = '', apps = [], outputs = [], selfBundle = '', report = {}, levels = {}, error = '', building = false, restarts = 0;
+  let helper = null, out = '', apps = [], outputs = [], inputs = [], mic = '', selfBundle = '', report = {}, levels = {}, error = '', building = false, restarts = 0;
   let listWait = [];
   let stopped = false;
   let saveTimer = null;
@@ -72,7 +77,7 @@ export function createAppAudio({ supportDir }) {
     if (!existsSync(source)) { error = 'The sound mixer isn’t in this copy of Kinelight — it was built without the Mac developer tools.'; return resolve(false); }
     try { if (existsSync(built) && statSync(built).mtimeMs >= statSync(source).mtimeMs) return resolve(true); } catch { /* build it */ }
     building = true;
-    execFile('xcrun', ['clang', '-fobjc-arc', '-O2', '-mmacosx-version-min=14.2', '-framework', 'Foundation', '-framework', 'AppKit', '-framework', 'CoreAudio', source, '-o', built], { timeout: 120000 }, (err, _o, stderr) => {
+    execFile('xcrun', ['clang', '-fobjc-arc', '-O2', '-mmacosx-version-min=14.2', '-framework', 'Foundation', '-framework', 'AppKit', '-framework', 'CoreAudio', '-framework', 'AVFoundation', source, '-o', built], { timeout: 120000 }, (err, _o, stderr) => {
       building = false;
       if (err) { error = /xcrun|developer tools|xcode-select/i.test(String(stderr) + err.message) ? 'The Mac developer tools are needed once for the sound mixer: open Terminal and run  xcode-select --install' : `Couldn't build the sound mixer: ${String(stderr || err.message).split('\n').filter(Boolean).slice(0, 3).join(' ')}`; resolve(false); }
       else { error = ''; resolve(true); }
@@ -84,6 +89,7 @@ export function createAppAudio({ supportDir }) {
   /** What a source plays at in a feed: its fader × the feed's master (× its boost). */
   const gainOf = (feed, sid) => {
     if (feed.mute) return 0;
+    if (sid !== KINELIGHT && mixer.sources.find((s) => s.id === sid)?.mute) return 0;
     const fader = mixer.sends[`${feed.id}:${sid}`] ?? 0;
     if (feed.main) return main.muted ? 0 : fader * boostOf(mixer.sources.find((s) => s.id === sid)) * main.volume;
     if (sid === KINELIGHT) {
@@ -96,8 +102,8 @@ export function createAppAudio({ supportDir }) {
   /** The sources the helper plays into a feed (the main feed's Kinelight sound already plays there by itself). */
   const feedSources = (feed) => [
     ...(feed.main ? [] : [{ id: String(KINELIGHT), self: true, mute: false, gain: gainOf(feed, KINELIGHT), on: (mixer.sends[`${feed.id}:${KINELIGHT}`] ?? 0) > 0 }]),
-    ...mixer.sources.map((s) => ({ id: String(s.id), bundle: s.bundle, mute: true, gain: gainOf(feed, s.id), on: (mixer.sends[`${feed.id}:${s.id}`] ?? 0) > 0 })),
-  ].filter((s) => s.on).map((s) => ({ id: s.id, ...(s.self ? { self: true } : { bundle: s.bundle }), mute: s.mute, gain: s.gain }));
+    ...mixer.sources.map((s) => ({ id: String(s.id), src: s, mute: true, gain: gainOf(feed, s.id), on: (mixer.sends[`${feed.id}:${s.id}`] ?? 0) > 0 })),
+  ].filter((s) => s.on).map((s) => ({ id: s.id, ...(s.self ? { self: true } : s.src.kind === 'input' ? { input: s.src.input, channel: s.src.channel, stereo: s.src.stereo } : { bundle: s.src.bundle }), mute: s.mute, gain: s.gain }));
   const needed = () => mixer.feeds.some((f) => f.output && feedSources(f).length > 0);
   const pushAll = () => send({ cmd: 'set', feeds: mixer.feeds.map((f) => ({ id: String(f.id), output: f.output, channel: f.channel, on: !!f.output && feedSources(f).length > 0, sources: feedSources(f) })) });
   /** Just the levels (a fader moving): no rebuilding. A source turned fully down, or up from 0, is a rebuild. */
@@ -118,7 +124,7 @@ export function createAppAudio({ supportDir }) {
       while ((i = out.indexOf('\n')) >= 0) {
         const line = out.slice(0, i); out = out.slice(i + 1);
         let m; try { m = JSON.parse(line); } catch { continue; }
-        if (m.type === 'list') { apps = Array.isArray(m.apps) ? m.apps : []; outputs = Array.isArray(m.outputs) ? m.outputs : []; selfBundle = String(m.self || ''); const w = listWait; listWait = []; w.forEach((f) => f()); }
+        if (m.type === 'list') { apps = Array.isArray(m.apps) ? m.apps : []; outputs = Array.isArray(m.outputs) ? m.outputs : []; inputs = Array.isArray(m.inputs) ? m.inputs : []; mic = String(m.mic || ''); selfBundle = String(m.self || ''); const w = listWait; listWait = []; w.forEach((f) => f()); }
         else if (m.type === 'feeds') report = m.feeds || {};
         else if (m.type === 'levels') levels = m.levels || {};
         else if (m.type === 'hello') restarts = 0;
@@ -137,7 +143,7 @@ export function createAppAudio({ supportDir }) {
     return true;
   }
 
-  /** Ask the helper what apps and outputs there are (waits up to 1.5 s for the answer). */
+  /** Ask the helper what apps, outputs and inputs there are (waits up to 1.5 s for the answer). */
   async function list() {
     if (!(await ensure())) return;
     await new Promise((resolve) => { listWait.push(resolve); send({ cmd: 'list' }); setTimeout(resolve, 1500); });
@@ -147,7 +153,7 @@ export function createAppAudio({ supportDir }) {
     const why = appAudioUnsupported();
     return {
       supported: !why, reason: why || error, building, running: !!helper, selfBundle,
-      apps, outputs, main,
+      apps, outputs, inputs, mic, main,
       ...mixer,
       status: Object.fromEntries(mixer.feeds.map((f) => [f.id, report[String(f.id)] || { status: f.output && feedSources(f).length ? (helper ? 'starting' : 'stopped') : 'off' }])),
       levels,
@@ -197,7 +203,12 @@ export function createAppAudio({ supportDir }) {
         json(res, 200, state()); return true;
       }
       // One fader, many times a second: a source in a feed ({feed, source, level}), a feed's master ({feed, level}),
-      // or a feed's mute ({feed, mute}).
+      // a feed's mute ({feed, mute}), or a source's mute in every feed ({source, mute}).
+      if (u.pathname === '/appaudio/fader' && req.method === 'POST' && b.feed == null && b.source != null && b.mute != null) {
+        const next = structuredClone(mixer), src = next.sources.find((x) => x.id === Number(b.source));
+        if (src) { src.mute = !!b.mute; await apply(next); }
+        json(res, 200, { ok: !!src }); return true;
+      }
       if (u.pathname === '/appaudio/fader' && req.method === 'POST') {
         const f = mixer.feeds.find((x) => x.id === Number(b.feed));
         if (f) {

@@ -41,7 +41,7 @@ cp server/*.mjs server/remote.html server/ipad.html server/ipad-icon.png "$STAGE
 # App audio (Spotify and other apps out of chosen outputs): a small Mac helper, built here from packaging/apptap.
 # It needs Apple's developer tools (once: xcode-select --install). Without them the app is built without App audio.
 if xcrun --find clang >/dev/null 2>&1; then
-  if xcrun clang -fobjc-arc -O2 -mmacosx-version-min=14.2 -arch arm64 -arch x86_64 -framework Foundation -framework AppKit -framework CoreAudio \
+  if xcrun clang -fobjc-arc -O2 -mmacosx-version-min=14.2 -arch arm64 -arch x86_64 -framework Foundation -framework AppKit -framework CoreAudio -framework AVFoundation \
        packaging/apptap/apptap.m -o "$STAGE/server/kinelight-apptap"; then
     codesign --force --sign - "$STAGE/server/kinelight-apptap" && echo "   App audio helper built"
   else

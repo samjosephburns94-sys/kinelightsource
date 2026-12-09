@@ -35,7 +35,7 @@ export type LightAttr = 'intensity' | 'hue' | 'sat' | 'pan' | 'tilt' | Role;
 export type MidiTarget =
   | { t: 'go' } | { t: 'back' } | { t: 'blackout' } | { t: 'tap' } | { t: 'highlight' } | { t: 'release' }
   | { t: 'recordCue' } | { t: 'updateCue' } | { t: 'recordLook' } | { t: 'clear' } | { t: 'groupSlot'; id: number }
-  | { t: 'soundLevel' } | { t: 'soundMute' } | { t: 'mixSend'; id: number } | { t: 'mixMaster'; id: number } | { t: 'mixMute'; id: number } | { t: 'screenBrightness' } | { t: 'screenBlack' } | { t: 'sfxHold'; id: number }
+  | { t: 'soundLevel' } | { t: 'soundMute' } | { t: 'mixSend'; id: number } | { t: 'mixMaster'; id: number } | { t: 'mixMute'; id: number } | { t: 'mixSrcMute'; id: number } | { t: 'screenBrightness' } | { t: 'screenBlack' } | { t: 'sfxHold'; id: number }
   | { t: 'grandMaster' } | { t: 'tempo' } | { t: 'presetFade' }
   | { t: 'groupMaster'; id: number } | { t: 'groupFlash'; id: number; /** Seconds to come back down when it is let go (0 or none: at once). */ fade?: number } | { t: 'groupSelect'; id: number }
   | { t: 'look'; id: number } | { t: 'cue'; id: number }
@@ -67,7 +67,7 @@ type LegacyAction = 'go' | 'back' | 'blackout' | 'tap' | 'master' | `group:${num
 export type MidiMap = { key: string; target?: MidiTarget; action?: LegacyAction; label: string };
 
 /** The kinds of thing to control, in the order of the first drop-down. `pick` says what has to be chosen next. */
-export const midiKinds: { t: MidiKind; label: string; section: string; fader?: boolean; pick?: 'override' | 'group' | 'slot' | 'look' | 'cue' | 'effect' | 'pyro' | 'sfx' | 'light' | 'lights' | 'busk' | 'buskLayer' | 'house' | 'houseZone' | 'panel' | 'mixSend' | 'mixFeed' }[] = [
+export const midiKinds: { t: MidiKind; label: string; section: string; fader?: boolean; pick?: 'override' | 'group' | 'slot' | 'look' | 'cue' | 'effect' | 'pyro' | 'sfx' | 'light' | 'lights' | 'busk' | 'buskLayer' | 'house' | 'houseZone' | 'panel' | 'mixSend' | 'mixFeed' | 'mixSource' }[] = [
   { t: 'grandMaster', label: 'Grand master', section: 'Faders', fader: true },
   { t: 'groupMaster', label: 'Group fader', section: 'Faders', fader: true, pick: 'group' },
   { t: 'groupSlot', label: 'Group fader by position (1st, 2nd… group)', section: 'Faders', fader: true, pick: 'slot' },
@@ -122,9 +122,10 @@ export const midiKinds: { t: MidiKind; label: string; section: string; fader?: b
   { t: 'sfxHold', label: 'Hold for smoke / haze / fan (runs while held)', section: 'Special effects', pick: 'sfx' },
   { t: 'soundLevel', label: 'Sound level', section: 'Sound & screen', fader: true },
   { t: 'soundMute', label: 'Sound mute on / off', section: 'Sound & screen' },
-  { t: 'mixSend', label: 'Sound mixer fader — the show or an app in a feed (FOH, foyer…)', section: 'Sound & screen', fader: true, pick: 'mixSend' },
+  { t: 'mixSend', label: 'Sound mixer fader — the show, an app or an input in a feed (FOH, foyer…)', section: 'Sound & screen', fader: true, pick: 'mixSend' },
   { t: 'mixMaster', label: 'Sound mixer feed master — a whole feed', section: 'Sound & screen', fader: true, pick: 'mixFeed' },
-  { t: 'mixMute', label: 'Sound mixer feed mute on / off', section: 'Sound & screen', pick: 'mixFeed' },
+  { t: 'mixMute', label: 'Sound mixer output mute on / off — a whole feed (FOH, foyer…)', section: 'Sound & screen', pick: 'mixFeed' },
+  { t: 'mixSrcMute', label: 'Sound mixer input / app mute on / off — a mic or an app, in every feed', section: 'Sound & screen', pick: 'mixSource' },
   { t: 'screenBrightness', label: 'Screen (video output) brightness', section: 'Sound & screen', fader: true },
   { t: 'screenBlack', label: 'Screen black on / off', section: 'Sound & screen' },
 ];
@@ -186,6 +187,7 @@ export function targetLabel(L: Kinelight, x: MidiTarget): string {
     }
     case 'mixSend': { const { feed, source } = fromSendId(x.id); const f = appAudio.mixer.feeds.find((a) => a.id === feed); const s = source === KINELIGHT ? 'Show' : appAudio.mixer.sources.find((a) => a.id === source)?.name; return `${f?.name || 'Feed'} · ${s || 'missing'}`; }
     case 'mixMaster': case 'mixMute': { const f = appAudio.mixer.feeds.find((a) => a.id === x.id); return `${f?.name || 'Feed'} ${x.t === 'mixMute' ? 'mute' : 'master'}`; }
+    case 'mixSrcMute': { const s = appAudio.mixer.sources.find((a) => a.id === x.id); return `${s?.name || 'Input'} mute`; }
     default: return kind.replace(/ \(.*\)$/, '');
   }
 }
@@ -376,6 +378,7 @@ export function perform(L: Kinelight, x: MidiTarget, value: number, edge: 'press
     case 'housePreset': { const n = housePreset(L.engine.house, L.setShow, L.show, x.id, null); if (n) L.notify(`House → ${n}`); break; }
     case 'soundMute': outputs.setSound({ muted: !outputs.sound.muted }); break;
     case 'mixMute': { const f = appAudio.mixer.feeds.find((a) => a.id === x.id); if (f) { const m = !appAudio.mutedOf(f); appAudio.setMute(f.id, m); L.notify(`${f.name} ${m ? 'muted' : 'on'}`); } break; }
+    case 'mixSrcMute': { const s = appAudio.mixer.sources.find((a) => a.id === x.id); if (s) { const m = !s.mute; appAudio.setSourceMute(s.id, m); L.notify(`${s.name} ${m ? 'muted' : 'on'}`); } break; }
     case 'screenBlack': outputs.setScreen({ black: !outputs.screen.black }); break;
     case 'pyroDevice': { const f = L.show.fixtures.find((d) => d.id === x.id); if (f && isFiring(sfxConfig(f).type)) L.sfx.toggleDevice(f.id); break; }
   }

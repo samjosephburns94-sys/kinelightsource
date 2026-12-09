@@ -50,6 +50,7 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
     houseZone: houseOf(L.show).zones.map((z) => [z.id, z.name] as [number, string]),
     panel: PANELS.map((p) => [p.id, p.label] as [number, string]),
     mixFeed: appAudio.mixer.feeds.map((f) => [f.id, f.name] as [number, string]),
+    mixSource: appAudio.mixer.sources.map((s) => [s.id, `${s.name}${s.kind === 'input' ? ' (input)' : ''}`] as [number, string]),
     mixSend: appAudio.mixer.feeds.flatMap((f) => [...(f.main ? [] : [[sendId(f.id, KINELIGHT), `${f.name} · Show`] as [number, string]]), ...appAudio.mixer.sources.map((s) => [sendId(f.id, s.id), `${f.name} · ${s.name}`] as [number, string])]),
   };
   // 'light': some lights and a part of them (a fader's job). 'lights': just some lights (a flash or strobe button).
@@ -101,9 +102,9 @@ export function TargetPicker({ value, onChange, buttonsOnly }: { value: MidiTarg
       </label>}
     </> : k.pick === 'override' ? <OverrideEditor value={over} onChange={setOver} /> : k.pick && opts.length > 0 && opts.length <= 48 ? <div className="tp-row tp-picks" aria-label="Which">
       {opts.map(([val, n]) => <button key={val} type="button" className={id === val ? 'on' : ''} aria-pressed={id === val} onClick={() => setPick(val)}>{n}</button>)}
-    </div> : k.pick ? <label><span>{{ override: '', group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', mixFeed: 'Feed', mixSend: 'Fader', light: '', lights: '' }[k.pick]}</span>
+    </div> : k.pick ? <label><span>{{ override: '', group: 'Group', slot: 'Which', look: 'Look', cue: 'Cue', effect: 'Effect', pyro: 'Device', sfx: 'Device', busk: 'Master', buskLayer: 'Layer', house: 'Preset', houseZone: 'Zone', panel: 'Part', mixFeed: 'Feed', mixSend: 'Fader', mixSource: 'Input or app', light: '', lights: '' }[k.pick]}</span>
       <select value={id ?? ''} onChange={(e) => setPick(Number(e.target.value))} disabled={!opts.length}>
-        {opts.length ? opts.map(([val, n]) => <option key={val} value={val}>{n}</option>) : <option>{{ override: '', group: 'No groups yet', slot: '', look: 'No looks yet', cue: 'No cues yet', effect: 'No effects', pyro: 'No pyro patched', busk: '', buskLayer: '', sfx: 'No special effects patched', house: 'No house presets yet', houseZone: 'No house zones yet', panel: '', mixFeed: 'No feeds yet — open the Sound mixer', mixSend: 'No feeds yet — open the Sound mixer', light: '', lights: '' }[k.pick]}</option>}
+        {opts.length ? opts.map(([val, n]) => <option key={val} value={val}>{n}</option>) : <option>{{ override: '', group: 'No groups yet', slot: '', look: 'No looks yet', cue: 'No cues yet', effect: 'No effects', pyro: 'No pyro patched', busk: '', buskLayer: '', sfx: 'No special effects patched', house: 'No house presets yet', houseZone: 'No house zones yet', panel: '', mixFeed: 'No feeds yet — open the Sound mixer', mixSend: 'No feeds yet — open the Sound mixer', mixSource: 'No inputs or apps yet — add them in the Sound mixer', light: '', lights: '' }[k.pick]}</option>}
       </select>
     </label> : null}
     {isFlash && (kind !== 'light' || buttonsOnly !== false) && <label className="midi-fade" title="A flash takes the lights to 100% while the button is held. When you let go they come back to the level the cue or the programmer has — at once (0), or fading down over this many seconds">

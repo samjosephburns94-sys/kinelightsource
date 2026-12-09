@@ -12,11 +12,13 @@ import { outputs } from './outputs';
 /** Kinelight's own sound is always source 0. */
 export const KINELIGHT = 0;
 export type MixFeed = { id: number; name: string; output: string; outputName: string; channel: number; level: number; mute: boolean; main: boolean };
-export type MixSource = { id: number; bundle: string; name: string; boost: number };
+/** An app (`bundle`), or an input (`kind: 'input'`: a channel, or a pair, of an input device). `mute`: silent in every feed. */
+export type MixSource = { id: number; bundle: string; name: string; boost: number; mute?: boolean; kind?: 'input'; input?: string; inputName?: string; channel?: number; stereo?: boolean };
 export type Mixer = { feeds: MixFeed[]; sources: MixSource[]; sends: Record<string, number> };
 export type AppSource = { bundle: string; name: string; playing: boolean };
 export type AppOutput = { uid: string; name: string; channels: number };
-export type FeedStatus = { status: 'playing' | 'waiting' | 'no-output' | 'error' | 'off' | 'starting' | 'stopped'; error?: string; sources?: Record<string, 'tapped' | 'waiting' | 'silent' | 'no-self'> };
+export type AppInput = AppOutput;
+export type FeedStatus = { status: 'playing' | 'waiting' | 'no-output' | 'error' | 'off' | 'starting' | 'stopped'; error?: string; sources?: Record<string, 'tapped' | 'waiting' | 'silent' | 'no-self' | 'input' | 'no-input' | 'no-mic' | 'rate'> };
 
 const bridge = () => `http://${typeof window !== 'undefined' ? window.location.hostname || '127.0.0.1' : '127.0.0.1'}:8787`;
 const post = (path: string, body: unknown) => fetch(`${bridge()}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -26,6 +28,9 @@ class SoundMixer {
   mixer: Mixer = { feeds: [], sources: [], sends: {} };
   apps: AppSource[] = [];
   outputs: AppOutput[] = [];
+  inputs: AppInput[] = [];
+  /** Microphone access for Kinelight: 'granted', 'ask', 'denied' ('' = not known yet). */
+  mic = '';
   status: Record<string, FeedStatus> = {};
   levels: Record<string, { out: number; src: Record<string, number> }> = {};
   supported = true;
@@ -43,11 +48,13 @@ class SoundMixer {
   subscribe = (fn: () => void) => { this.subs.add(fn); return () => { this.subs.delete(fn); }; };
   private emit() { this.version++; this.subs.forEach((f) => f()); }
 
-  private take(s: Partial<Mixer & { supported: boolean; reason: string; building: boolean; apps: AppSource[]; outputs: AppOutput[]; status: Record<string, FeedStatus>; levels: SoundMixer['levels'] }>) {
+  private take(s: Partial<Mixer & { supported: boolean; reason: string; building: boolean; apps: AppSource[]; outputs: AppOutput[]; inputs: AppInput[]; mic: string; status: Record<string, FeedStatus>; levels: SoundMixer['levels'] }>) {
     this.known = true;
     this.supported = s.supported !== false; this.reason = s.reason || ''; this.building = !!s.building;
     if (Array.isArray(s.apps) && s.apps.length) this.apps = s.apps;
     if (Array.isArray(s.outputs) && s.outputs.length) this.outputs = s.outputs;
+    if (Array.isArray(s.inputs) && s.inputs.length) this.inputs = s.inputs;
+    if (s.mic) this.mic = s.mic;
     if (s.status) this.status = s.status;
     this.levels = s.levels || {};
     if (Array.isArray(s.feeds)) {
@@ -117,6 +124,13 @@ class SoundMixer {
     f.level = v; this.moving.set(k, v); this.emit();
     this.fader(k, () => ({ feed, level: this.mixer.feeds.find((x) => x.id === feed)?.level ?? v }));
   }
+  /** An input or app: muted in every feed (its faders stay where they are). */
+  setSourceMute(source: number, mute: boolean) {
+    const src = this.mixer.sources.find((x) => x.id === source); if (!src) return;
+    src.mute = mute; this.emit();
+    void post('/appaudio/fader', { source, mute }).catch(() => {});
+  }
+  sourceMuted(source: number) { return !!this.mixer.sources.find((x) => x.id === source)?.mute; }
   masterOf(feed: MixFeed) { return feed.main ? outputs.sound.volume : feed.level; }
   mutedOf(feed: MixFeed) { return feed.main ? outputs.sound.muted : feed.mute; }
   setMute(feed: number, mute: boolean) {
@@ -140,12 +154,15 @@ export const fromSendId = (id: number) => ({ feed: Math.floor(id / 1000), source
 export type MixScene = { levels: Record<string, number>; mutes?: Record<string, boolean>; secs: number };
 export const SHOW_KEY = 'show', MASTER_KEY = 'master';
 export const sceneKey = (feed: MixFeed, what: string) => `${feed.name}::${what}`;
+/** How a step names a source: an app by its bundle id, an input by its name ("in:Vocal mic"). */
+export const whatOf = (s: MixSource) => (s.kind === 'input' ? `in:${s.name}` : s.bundle);
+const sourceOf = (what: string) => appAudio.mixer.sources.find((y) => whatOf(y) === what);
 /** Every fader of the mixer, as a step would name it: [key, feed, what (show / master / app bundle), label]. */
 export function sceneFaders(m: Mixer = appAudio.mixer): { key: string; feed: MixFeed; what: string; label: string }[] {
   const out: { key: string; feed: MixFeed; what: string; label: string }[] = [];
   for (const f of m.feeds) {
     if (!f.main) out.push({ key: sceneKey(f, SHOW_KEY), feed: f, what: SHOW_KEY, label: 'Show' });
-    for (const s of m.sources) out.push({ key: sceneKey(f, s.bundle), feed: f, what: s.bundle, label: s.name });
+    for (const s of m.sources) out.push({ key: sceneKey(f, whatOf(s)), feed: f, what: whatOf(s), label: s.name });
     out.push({ key: sceneKey(f, MASTER_KEY), feed: f, what: MASTER_KEY, label: f.main ? `${f.name} level` : 'Master' });
   }
   return out;
@@ -154,13 +171,13 @@ export function sceneFaders(m: Mixer = appAudio.mixer): { key: string; feed: Mix
 export function faderNow(x: { feed: MixFeed; what: string }) {
   if (x.what === MASTER_KEY) return appAudio.masterOf(x.feed);
   if (x.what === SHOW_KEY) return appAudio.send(x.feed.id, KINELIGHT);
-  const s = appAudio.mixer.sources.find((y) => y.bundle === x.what);
+  const s = sourceOf(x.what);
   return s ? appAudio.send(x.feed.id, s.id) : 0;
 }
 function setFader(x: { feed: MixFeed; what: string }, v: number) {
   if (x.what === MASTER_KEY) appAudio.setMaster(x.feed.id, v);
   else if (x.what === SHOW_KEY) appAudio.setSend(x.feed.id, KINELIGHT, v);
-  else { const s = appAudio.mixer.sources.find((y) => y.bundle === x.what); if (s) appAudio.setSend(x.feed.id, s.id, v); }
+  else { const s = sourceOf(x.what); if (s) appAudio.setSend(x.feed.id, s.id, v); }
 }
 /** The whole mixer as it is now, as a step. */
 export function captureScene(secs = 3): MixScene {
