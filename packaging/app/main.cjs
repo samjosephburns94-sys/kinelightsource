@@ -144,6 +144,10 @@ function createWindow() {
       const x = Number(f.left) || 0, y = Number(f.top) || 0, width = Number(f.width) || 960, height = Number(f.height) || 540;
       return { action: 'allow', overrideBrowserWindowOptions: { x, y, width, height, frame: false, fullscreen: f.fullscreen === 'yes', backgroundColor: '#000000', autoHideMenuBar: true, title: 'Kinelight — video output', webPreferences: { backgroundThrottling: false } } };
     }
+    // The bottle screen: black, for the video output (double-click it for full screen).
+    if (frameName === 'kinelight-bottle-screen') {
+      return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#000000', autoHideMenuBar: true, title: 'Kinelight — bottle screen', webPreferences: { backgroundThrottling: false } } };
+    }
     // Pop-out screens (stage view, cue list, video) stay in the app; anything else opens in the browser.
     if (url === '' || url === 'about:blank' || url.startsWith(ORIGIN)) {
       return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#0b0d10', autoHideMenuBar: true } };
@@ -155,6 +159,9 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; showListener = null; });
   mainWindow.loadURL(ORIGIN + '/');
 }
+
+/** A Bottle Shows menu item: the page does the work (it knows the schedule). */
+function bottle(action) { if (mainWindow) { mainWindow.show(); mainWindow.webContents.send('kinelight:bottle', action); } }
 
 function buildMenu() {
   const template = [
@@ -172,6 +179,19 @@ function buildMenu() {
     { label: 'View', submenu: [
       { role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' },
+    ] },
+    // Bottle shows: the schedule and the show that's on, from the menu bar.
+    { label: 'Bottle Shows', submenu: [
+      { label: 'Schedule', accelerator: 'CmdOrCtrl+Alt+1', click: () => bottle('schedule') },
+      { label: 'Create Custom Show…', accelerator: 'CmdOrCtrl+Alt+N', click: () => bottle('create') },
+      { type: 'separator' },
+      { label: 'Standby Next Show', accelerator: 'CmdOrCtrl+Alt+S', click: () => bottle('standby') },
+      { label: 'GO Next Show', accelerator: 'CmdOrCtrl+Alt+G', click: () => bottle('go') },
+      { label: 'Mark Show Complete', accelerator: 'CmdOrCtrl+Alt+K', click: () => bottle('complete') },
+      { type: 'separator' },
+      { label: 'Open Bottle Screen', click: () => bottle('screen') },
+      { label: 'Settings: Change Password…', click: () => bottle('settings') },
+      { label: 'Lock Bottle Shows', click: () => bottle('lock') },
     ] },
     { role: 'windowMenu' },
   ];

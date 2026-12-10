@@ -5047,3 +5047,110 @@ button.lx-row.step-card:hover { filter: brightness(1.15); }
 .rows-arrows button:disabled { opacity: .3; cursor: default; }
 .rows-foot { display: flex; justify-content: space-between; }
 .lane-head .edit-rows-btn { width: auto; min-width: 0; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; color: var(--text); }
+
+/* ---- Bottle shows (side bar › Bottle shows; the operator's banner) ---- */
+.bottle-page { display: flex; flex-direction: column; gap: 14px; padding: 18px 22px 40px; max-width: 1100px; }
+.bottle-head { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.bottle-head small { color: var(--muted); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.bottle-head h1 { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 24px; }
+.bottle-tabs { display: flex; gap: 6px; }
+.bottle-tabs button { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.bottle-tabs button.on { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 700; }
+.bottle-head-btns { margin-left: auto; display: flex; gap: 8px; }
+.bottle-warn { padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--red) 20%, transparent); color: var(--text); font-size: 13px; }
+.bottle-body { display: flex; flex-direction: column; gap: 10px; }
+.bottle-body h2 { margin: 0; font-size: 20px; }
+.bottle-body h3 { margin: 12px 0 2px; font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.bottle-sched-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.bottle-sched-head small { color: var(--muted); font-size: 13px; }
+.bottle-cols, .bottle-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 200px 220px; gap: 12px; align-items: center; }
+.bottle-cols { padding: 0 14px; font-size: 11px; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+.bottle-cols span:last-child, .bottle-row .s { text-align: right; justify-content: flex-end; }
+.bottle-row { padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid transparent; color: var(--text); text-align: left; cursor: pointer; min-height: 56px; font: inherit; }
+.bottle-row:hover { border-color: var(--line-2); }
+.bottle-row .t { font-weight: 700; color: var(--lime); }
+.bottle-row small { display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+.bottle-row .w b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bottle-row .s { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.bottle-row.on { border-color: var(--lime); }
+.bottle-row.on .s { color: var(--lime); font-weight: 700; }
+.bottle-row.done { opacity: .72; }
+.bottle-row.done .t { color: var(--muted); }
+.bottle-row.done .s { color: var(--lime); }
+.bottle-row.due { animation: bottle-flash 1s steps(1) infinite; }
+.bottle-row.due .t, .bottle-row.due .s { color: #ff8a8a; font-weight: 700; }
+@keyframes bottle-flash { 0%, 100% { background: #2a0d0d; border-color: #ff3b3b; box-shadow: 0 0 14px rgba(255, 59, 59, .45); } 50% { background: #160707; border-color: #7a1d1d; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .bottle-row.due { animation: none; background: #2a0d0d; border-color: #ff3b3b; } }
+.bottle-empty { padding: 16px; border: 1px dashed var(--line-2); border-radius: 10px; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+.bottle-phone { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.bottle-foot { display: flex; justify-content: flex-end; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); margin-top: 6px; }
+.bottle-detail-top { display: flex; justify-content: space-between; align-items: center; }
+.bottle-pill { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 99px; border: 1px solid var(--line-2); color: var(--muted); }
+.bottle-pill.hot { color: #ff8a8a; border-color: #ff3b3b; }
+.bottle-pill.lime { color: var(--lime); border-color: var(--lime); }
+.bottle-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.bottle-cards > div { padding: 12px; border-radius: 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 3px; }
+.bottle-cards small { color: var(--muted); font-size: 12px; }
+.bottle-cards span { color: var(--muted); font-size: 13px; }
+.bottle-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bottle-chips i { font-style: normal; font-size: 12px; padding: 4px 9px; border-radius: 99px; background: var(--lime); color: var(--lime-ink); font-weight: 600; }
+.bottle-chips.pick button { padding: 8px 12px; border-radius: 99px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+.bottle-chips.pick button.on { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 600; }
+.bottle-colour { display: flex; align-items: center; gap: 8px; }
+.bottle-colour i { width: 22px; height: 22px; border-radius: 50%; display: inline-block; }
+.bottle-note { padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 13px; margin: 4px 0; }
+.bottle-btns { display: flex; gap: 10px; }
+.bottle-btns > button { min-width: 160px; height: 48px; font-size: 15px; }
+.bottle-btns.small > button { min-width: 0; height: auto; font-size: 13px; }
+.bottle-btns .bottle-go { font-size: 18px; font-weight: 800; }
+.bottle-running { padding: 16px; border-radius: 12px; background: #000; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.bottle-running .big { font-size: 44px; font-weight: 800; color: var(--lime); }
+.bottle-err { color: #ff8a8a; font-size: 13px; min-height: 16px; margin: 0; }
+.bottle-seg { display: inline-flex; gap: 6px; }
+.bottle-seg button { height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
+.bottle-seg button.on { background: var(--lime); color: var(--lime-ink); border-color: var(--lime); font-weight: 700; }
+.bottle-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.bottle-form .wide { grid-column: 1 / -1; }
+.bottle-form label, .bottle-form .wide { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.bottle-form .wide > span { display: flex; justify-content: space-between; }
+.bottle-form .wide > span b.ok { color: var(--lime); }
+.bottle-form input:not([type=color]), .bottle-form select, .bottle-keys input, .bottle-pw input, .bottle-lock input, .bottle-bases input, .bottle-bases select, .bottle-settings select, .bottle-nums input { height: 40px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--raised); color: var(--text); padding: 0 10px; font: inherit; font-size: 14px; }
+.bottle-swatches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bottle-swatches button { width: 34px; height: 34px; border-radius: 50%; border: 0; cursor: pointer; }
+.bottle-swatches button.on { outline: 2px solid var(--text); outline-offset: 3px; }
+.bottle-swatches input[type=color] { width: 36px; height: 36px; border: 0; padding: 0; background: none; }
+.bottle-search { display: flex; gap: 8px; }
+.bottle-search input { flex: 1; }
+.bottle-track { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); text-align: left; cursor: pointer; font: inherit; width: 100%; }
+.bottle-track.on { border-color: var(--lime); cursor: default; }
+.bottle-track img, .bottle-track > i { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--raised); flex: none; }
+.bottle-track span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.bottle-track small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bottle-when { display: flex; gap: 8px; }
+.bottle-settings section { padding: 14px; border-radius: 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 8px; }
+.bottle-settings section h3 { margin: 0; }
+.bottle-settings label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); max-width: 420px; }
+.bottle-pw, .bottle-keys { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bottle-pw .bottle-err { flex-basis: 100%; }
+.bottle-bases { display: flex; flex-direction: column; gap: 6px; }
+.bottle-base { display: grid; grid-template-columns: minmax(0, 1fr) 200px 200px; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 8px; }
+.bottle-base.on { background: var(--raised); }
+.bottle-settings .bottle-base label.tick { flex-direction: row; align-items: center; gap: 8px; color: var(--text); max-width: none; }
+.bottle-base label.tick small { color: var(--muted); }
+.bottle-nums { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.bottle-nums label span { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.bottle-nums input { width: 90px; }
+.bottle-lock { align-items: center; justify-content: center; min-height: 60vh; text-align: center; }
+.bottle-lock form, .bottle-lock > div { display: flex; flex-direction: column; gap: 10px; align-items: center; width: 320px; }
+.bottle-lock small { color: var(--muted); letter-spacing: .1em; text-transform: uppercase; font-size: 12px; }
+.bottle-lock h1 { margin: 0; font-size: 24px; }
+.bottle-lock p { margin: 0; color: var(--muted); font-size: 13px; }
+.bottle-lock input { width: 100%; text-align: center; font-size: 18px; height: 48px; }
+.bottle-alert { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #2a0d0d; border-bottom: 1px solid #ff3b3b; color: #fff; font-size: 14px; }
+.bottle-alert b { color: #ff8a8a; letter-spacing: .06em; white-space: nowrap; }
+.bottle-alert.go, .bottle-alert.playing { background: color-mix(in srgb, var(--lime) 16%, #000); border-color: var(--lime); }
+.bottle-alert.go b, .bottle-alert.playing b { color: var(--lime); }
+.bottle-alert span { flex: 1; min-width: 0; }
+.bottle-alert button { height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.bottle-alert.standby { animation: bottle-flash 1s steps(1) infinite; }
+@media (max-width: 900px) { .bottle-cols { display: none; } .bottle-row { grid-template-columns: 70px minmax(0, 1fr); } .bottle-row .c, .bottle-row .s { grid-column: 2; text-align: left; justify-content: flex-start; } .bottle-form { grid-template-columns: 1fr; } .bottle-base { grid-template-columns: 1fr; } }

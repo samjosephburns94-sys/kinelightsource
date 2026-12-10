@@ -12,6 +12,7 @@ import { createRemote } from './remote.mjs';
 import { createLicence } from './licence.mjs';
 import { createPeer } from './peer.mjs';
 import { createAppAudio } from './app-audio.mjs';
+import { createBottle } from './bottle.mjs';
 
 const PORT = 8787;
 const licence = createLicence({ port: PORT, appVersion: process.env.KINELIGHT_VERSION || '0.1.0' });
@@ -43,6 +44,9 @@ const demoOff = () => { const s = licence.planState(); if (s === 'paid') paidOut
 let peer = null, lastFrameAt = 0;
 const output = createOutput({ getSettings: () => (licence.outputAllowed() && !demoOff() && (peer ? peer.onAir : true) ? { ...planSettings(), priorityBoost: peer?.boost || 0 } : { ...settings, enabled: false }), saveSettings, universes, onSent: () => { framesSent++; lastSentAt = new Date().toISOString(); } });
 const remote = createRemote({ getSettings: () => planSettings() });
+// Bottle shows: the bottle girls' phone app (/bottle), their bookings and the show that's on.
+const bottle = createBottle({ supportDir });
+const bottlePage = new URL('./bottle.html', import.meta.url);
 // App audio (Spotify and other apps out of chosen outputs): its routes come back on by themselves.
 const appAudio = createAppAudio({ supportDir });
 void appAudio.start();
@@ -321,12 +325,13 @@ let appVersion = ''; try { appVersion = JSON.parse(await fs.readFile(new URL('..
 peer = createPeer({ getSettings: () => settings, saveSettings, port: PORT, ping, nodesOf, backupDir, mediaDir, latestName: LATEST, uiAgeMs: () => (lastFrameAt ? Date.now() - lastFrameAt : 1e9), version: appVersion, sendingFrom: (ip) => { const now = Date.now(); return output.report().others.some((o) => o.ip === ip && now - o.at < 450); } });
 void peer.loadSaved();
 function json(res, status, value) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Lumen-Client, X-Lumen-Pin', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Content-Type, X-Lumen-Client, X-Lumen-Pin, X-Bottle-Token', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' });
   res.end(JSON.stringify(value));
 }
 
 createServer(async (req, res) => {
   if (req.method === 'OPTIONS') return json(res, 200, {});
+  if (req.url.startsWith('/bottle')) { try { if (await bottle.handle(req, res, { local: isLocal(req), readBody, json, page: bottlePage })) return; } catch { return json(res, 500, { error: 'Bottle shows hit a problem' }); } }
   {
     // The remote can be offered on one network only: on the others the iPad and phone pages don't answer.
     const p0 = req.url.split('?')[0];

@@ -3,6 +3,24 @@
 Kinelight for Mac. Downloads are on the [releases page](https://github.com/samjosephburns94-sys/kinelight.app/releases);
 subscribers also get them from their Subscriptions page on [kinelight.brnzy.co.uk](https://kinelight.brnzy.co.uk).
 
+## Unreleased
+
+### Bottle shows (new)
+- **Bottle shows** on the side bar (under Shows) and in a new **Bottle Shows** menu on the Mac menu bar. It opens with
+  a password, set in Bottle shows › Settings.
+- **Schedule first.** Today's shows, pre-booked ones and completed ones. A show flashes red 10 minutes before it's due.
+  **Create show** sits at the top and the bottom.
+- **Create a show.** A bottle show programmed on the Shows page (its song, video, timeline and cues), or a **custom
+  show**: the client's name, table or booth, what they're celebrating (or Other, typed in), four interests, their
+  favourite colour, a song found on Spotify (the link is kept), a personal message and a time.
+- **Standby, GO, Complete.** Standby warns the operator (a banner across Kinelight) and fades the club down. GO fades
+  the lights to off, then the show starts. At the end the lights fade to black and go back to the operator, as they
+  were, within 30 seconds. Complete moves it to Completed.
+- **Live graphics.** Open the bottle screen on the video output: the client's name and message in their colour, and a
+  three.js scene for each interest.
+- **Phone app for the bottle girls** at `http://<this Mac>:8787/bottle`: sign in, schedule, create, Standby, GO and
+  Complete.
+
 ## 0.5.0 — 10 December 2026
 
 A sound mixer for FOH, the foyer and anywhere else, a running order you can read at a glance, layered video effects,

@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#11140f">
+<link rel="apple-touch-icon" href="/ipad-icon.png">
+<title>Bottle shows</title>
+<style>
+:root{--bg:#11140f;--card:#1a2016;--line:#2c3427;--mut:#9aa58a;--dim:#6f7a64;--ink:#f4f6ee;--lime:#b8f23a;--red:#ff3b3b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 -apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+.app{max-width:520px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:max(env(safe-area-inset-top),16px) 18px max(env(safe-area-inset-bottom),16px)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0}
+.eyebrow{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+h1{font-size:26px;margin:2px 0 0}
+h2{font-size:20px;margin:0}
+.list{display:flex;flex-direction:column;gap:10px;flex:1;padding-bottom:12px}
+.sec{margin-top:8px;font-size:12px;color:var(--mut);letter-spacing:.08em;text-transform:uppercase}
+.row{display:flex;gap:12px;align-items:center;padding:12px;border-radius:12px;background:var(--card);border:1px solid transparent;width:100%;text-align:left;cursor:pointer;min-height:56px}
+.row .t{font-size:14px;font-weight:700;color:var(--lime);width:58px;flex:none}
+.row .t small{display:block;font-weight:400;color:var(--mut);font-size:11px}
+.row b{display:block;font-size:15px}
+.row span.s{font-size:12px;color:var(--mut)}
+.row.done{opacity:.75;background:#151a12}.row.done .t{color:var(--mut)}
+.row.on{border-color:var(--lime)}
+.row.due{animation:flash 1s steps(1) infinite}.row.due .t{color:#ff6b6b}.row.due span.s{color:#ff9c9c}
+@keyframes flash{0%,100%{background:#2a0d0d;border-color:var(--red);box-shadow:0 0 16px rgba(255,59,59,.5)}50%{background:#160707;border-color:#7a1d1d;box-shadow:none}}
+.empty{padding:22px;border:1px dashed var(--line);border-radius:12px;color:var(--mut);text-align:center}
+.btn{height:52px;border-radius:12px;border:0;background:var(--lime);color:#11140f;font-weight:700;font-size:16px;width:100%;cursor:pointer}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);font-weight:600}
+.btn.out{background:transparent;border:1px solid var(--lime);color:var(--lime)}
+.btn.danger{background:transparent;border:1px solid #7a1d1d;color:#ff9c9c}
+.btn:disabled{opacity:.4}
+.sm{height:40px;padding:0 14px;width:auto;font-size:14px}
+.foot{display:flex;gap:10px;padding-top:10px}
+label.f{display:block;margin-top:14px}
+label.f>span{display:block;font-size:12px;color:var(--mut);margin-bottom:6px}
+input.i,select.i{width:100%;height:44px;border-radius:10px;background:var(--card);border:1px solid var(--line);padding:0 12px;outline:none}
+input.i:focus{border-color:var(--lime)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:9px 12px;border-radius:99px;background:#1d231a;border:1px solid var(--line);font-size:13px;cursor:pointer;min-height:40px}
+.chip.on{background:var(--lime);color:#11140f;border-color:var(--lime);font-weight:600}
+.sw{width:40px;height:40px;border-radius:50%;border:0;cursor:pointer}
+.sw.on{outline:2px solid var(--ink);outline-offset:3px}
+.tabs{display:flex;gap:6px;margin-top:6px}
+.tabs button{flex:1;height:40px;border-radius:10px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.tabs button.on{background:var(--lime);color:#11140f;border-color:var(--lime);font-weight:700}
+.track{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin-top:8px;cursor:pointer;width:100%;text-align:left}
+.track.on{border-color:var(--lime)}
+.track img,.track .ph{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#2f4a14}
+.track b{display:block;font-size:14px}.track small{color:var(--mut);font-size:12px}
+.card{padding:12px;border-radius:12px;background:var(--card);margin-top:10px}
+.card small{color:var(--mut);font-size:12px;display:block}
+.pill{font-size:12px;font-weight:700;border-radius:99px;padding:6px 10px;border:1px solid var(--line)}
+.pill.red{color:#ff6b6b;border-color:var(--red)}.pill.lime{color:var(--lime);border-color:var(--lime)}
+.note{font-size:12px;color:#c9d1bb;padding:10px 12px;border-radius:10px;background:#151a12;border:1px solid var(--line);margin-top:10px}
+.err{color:#ff9c9c;font-size:13px;min-height:18px;margin-top:8px}
+.big{font-size:44px;font-weight:800;color:var(--lime);text-align:center;margin:30px 0 4px}
+.bar{height:6px;border-radius:99px;background:#1d231a;overflow:hidden;margin:14px 0}.bar i{display:block;height:100%;background:var(--lime);width:0}
+.dots{display:flex;gap:14px;justify-content:center;margin:26px 0}
+.dots i{width:14px;height:14px;border-radius:50%;border:1px solid #3a4634}.dots i.on{background:var(--lime);border-color:var(--lime)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;max-width:300px;margin:0 auto}
+.keys button{height:68px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:24px;cursor:pointer}
+.keys button.t{border:0;background:transparent;font-size:15px;color:var(--mut)}
+.back{background:none;border:0;color:var(--mut);font-size:15px;padding:8px 0;cursor:pointer}
+.off{position:fixed;left:0;right:0;top:0;padding:8px;text-align:center;font-size:13px;background:#7a1d1d;color:#fff;display:none}
+</style>
+</head>
+<body>
+<div class="off" id="off">Can’t reach the Mac — trying again…</div>
+<main class="app" id="app"></main>
+<script>
+(() => {
+  const $app = document.getElementById('app');
+  const CELEBRATE = ['Birthday', 'Hen', 'Stag', 'Engagement', 'Anniversary', 'Graduation', 'Other'];
+  // Each interest changes the graphics on the screen (see the Kinelight bottle screen).
+  const INTERESTS = ['Dancing', 'Pop', 'R&B', 'House music', 'Football', 'Cocktails', 'Champagne', 'Films', 'Travel', 'Gaming', 'Fashion', 'Cars'];
+  const COLOURS = ['#b8f23a', '#ff5da2', '#8fd3ff', '#ffb547', '#ff3b3b', '#a78bfa', '#2dd4bf', '#ffffff', '#ffd700'];
+  let token = localStorage.getItem('bottle-token') || '';
+  let st = null, view = { name: 'schedule' }, form = null, pin = '', err = '', busy = false, lastDraw = '';
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const hhmm = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const dayOf = (iso) => new Date(iso).toLocaleDateString([], { weekday: 'short', day: 'numeric' });
+  const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.max(0, Math.floor(s % 60))).padStart(2, '0')}`;
+  const api = async (path, opts = {}) => {
+    const r = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', 'X-Bottle-Token': token, ...(opts.headers || {}) } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && j.signIn) { token = ''; localStorage.removeItem('bottle-token'); view = { name: 'login' }; draw(true); }
+    if (!r.ok) throw new Error(j.error || 'Something went wrong');
+    return j;
+  };
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+
+  async function poll() {
+    if (!token) { view = { name: 'login' }; draw(); return; }
+    try { st = await api('/bottle/state'); document.getElementById('off').style.display = 'none'; draw(); }
+    catch (e) { if (token) document.getElementById('off').style.display = 'block'; }
+  }
+  setInterval(poll, 1500);
+
+  const dueWarn = () => (st?.settings?.dueWarn || 10) * 60000;
+  const isDue = (b) => b.status === 'scheduled' && Date.parse(b.at) - Date.now() <= dueWarn() && Date.parse(b.at) - Date.now() > -30 * 60000;
+  const baseOf = (b) => st?.bases?.find((x) => x.id === b.baseId);
+  const lenOf = (b) => b.kind === 'base' ? baseOf(b)?.duration || 0 : (b.track?.durationMs || 0) / 1000;
+
+  function draw(force) {
+    // Don't redraw a form being typed into (the poll would wipe the keyboard).
+    if (!force && (view.name === 'create' || view.name === 'login' || !token)) return;
+    const html = render(); if (!force && html === lastDraw) return; lastDraw = html;
+    const y = window.scrollY; $app.innerHTML = html; window.scrollTo(0, y);
+  }
+  function go(v) { view = v; err = ''; window.scrollTo(0, 0); draw(true); }
+
+  function render() {
+    if (view.name === 'login' || !token) return loginView();
+    if (!st) return '<div class="empty" style="margin-top:40vh">Loading…</div>';
+    if (view.name === 'detail') { const b = st.bookings.find((x) => x.id === view.id); if (!b) { view = { name: 'schedule' }; return scheduleView(); } return ['go', 'running', 'ended'].includes(b.status) ? runningView(b) : detailView(b); }
+    if (view.name === 'create') return createView();
+    return scheduleView();
+  }
+
+  // ---- Password ----
+  function loginView() {
+    return `<div style="text-align:center;margin-top:60px"><div class="eyebrow">Bottle shows</div><h1>Enter password</h1><div style="color:var(--mut);font-size:13px;margin-top:6px">Set on the Mac in Bottle shows › Settings</div></div>
+      <input class="i" type="password" id="pw" placeholder="Password" autocomplete="current-password" style="margin-top:26px;text-align:center;font-size:20px;height:54px" value="${esc(pin)}">
+      <div class="err" style="text-align:center">${esc(err)}</div>
+      <button class="btn" data-a="login" style="margin-top:10px" ${busy ? 'disabled' : ''}>Sign in</button>`;
+  }
+
+  // ---- Schedule (opens first) ----
+  function row(b, extra = '') {
+    const len = lenOf(b), when = sameDay(b.at, Date.now()) ? hhmm(b.at) : `${dayOf(b.at)}<small>${hhmm(b.at)}</small>`;
+    const due = isDue(b), mins = Math.round((Date.parse(b.at) - Date.now()) / 60000);
+    const sub = b.status === 'complete' ? `Completed ${b.times?.complete ? hhmm(b.times.complete) : ''}` : ['standby', 'go', 'running', 'ended'].includes(b.status) ? (b.status === 'standby' ? 'STANDING BY' : b.status === 'ended' ? 'Finished — press Complete' : 'ON NOW') : due ? (mins > 0 ? `Due in ${mins} min` : 'Due now') : `${esc(b.where ? b.where + ' · ' : '')}${len ? mmss(len) : ''}`;
+    return `<button class="row ${b.status === 'complete' ? 'done' : ''} ${due ? 'due' : ''} ${['standby', 'go', 'running', 'ended'].includes(b.status) ? 'on' : ''}" data-open="${b.id}" ${extra}>
+      <div class="t">${when}</div><div style="flex:1;min-width:0"><b>${esc(b.title)}</b><span class="s">${esc(b.client)}${b.celebrating ? ' · ' + esc(b.celebrating === 'Other' ? b.celebratingOther || 'Other' : b.celebrating) : ''} · ${sub}</span></div>${b.status === 'complete' ? '<span style="color:var(--lime)">✓</span>' : ''}</button>`;
+  }
+  function scheduleView() {
+    const now = new Date(), bs = st.bookings.filter((b) => b.status !== 'cancelled').sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    const done = bs.filter((b) => b.status === 'complete').reverse().slice(0, 12);
+    const open = bs.filter((b) => b.status !== 'complete');
+    const today = open.filter((b) => sameDay(b.at, now) || Date.parse(b.at) < now.getTime());
+    const later = open.filter((b) => !today.includes(b));
+    return `<div class="top"><div><div class="eyebrow">${now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</div><h1>Schedule</h1></div><button class="btn sm" data-a="new">+ Create show</button></div>
+      <div class="list">
+        <div class="sec">All views · today</div>
+        ${today.length ? today.map((b) => row(b)).join('') : `<div class="empty">No bottle shows today<br><button class="btn sm" data-a="new" style="margin-top:12px">Create a show</button></div>`}
+        <div class="sec">Pre-booked bottle shows</div>
+        ${later.length ? later.map((b) => row(b)).join('') : '<div class="empty">Nothing pre-booked</div>'}
+        ${done.length ? `<div class="sec">Completed</div>${done.map((b) => row(b)).join('')}` : ''}
+      </div>
+      <div class="foot"><button class="btn" data-a="new">Create show</button></div>`;
+  }
+
+  // ---- Create a show (a base show, or a custom one) ----
+  function newForm(kind) {
+    const t = new Date(Date.now() + 60 * 60000); t.setMinutes(Math.ceil(t.getMinutes() / 15) * 15, 0, 0);
+    const pad = (n) => String(n).padStart(2, '0');
+    return { kind, baseId: st?.bases?.[0]?.id || null, client: '', celebrating: '', celebratingOther: '', interests: [], color: COLOURS[0], track: null, message: '', where: '', date: `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`, time: `${pad(t.getHours())}:${pad(t.getMinutes())}`, q: '', results: [], searching: false };
+  }
+  function createView() {
+    const f = form, bases = st.bases || [];
+    const chips = (list, on, attr) => list.map((x) => `<button class="chip ${on(x) ? 'on' : ''}" ${attr}="${esc(x)}">${esc(x)}</button>`).join('');
+    return `<div class="top"><button class="back" data-a="home">‹ Schedule</button><h2>Create show</h2><span></span></div>
+      <div class="tabs"><button class="${f.kind === 'custom' ? 'on' : ''}" data-kind="custom">Custom show</button><button class="${f.kind === 'base' ? 'on' : ''}" data-kind="base">Bottle show</button></div>
+      <label class="f"><span>Client name</span><input class="i" data-k="client" value="${esc(f.client)}" placeholder="e.g. Priya &amp; Tom" maxlength="80"></label>
+      <label class="f"><span>Table or booth</span><input class="i" data-k="where" value="${esc(f.where)}" placeholder="e.g. Booth 3" maxlength="40"></label>
+      <div class="f" style="margin-top:14px"><span style="display:block;font-size:12px;color:var(--mut);margin-bottom:6px">What are they celebrating?</span><div class="chips">${chips(CELEBRATE, (x) => f.celebrating === x, 'data-cel')}</div>
+        ${f.celebrating === 'Other' ? `<input class="i" data-k="celebratingOther" value="${esc(f.celebratingOther)}" placeholder="Type what they’re celebrating" maxlength="80" style="margin-top:8px">` : ''}</div>
+      ${f.kind === 'base' ? `<label class="f"><span>Bottle show</span>${bases.length ? `<select class="i" data-k="baseId">${bases.map((x) => `<option value="${x.id}" ${x.id === f.baseId ? 'selected' : ''}>${esc(x.name)}${x.duration ? ' · ' + mmss(x.duration) : ''}</option>`).join('')}</select>` : '<div class="empty">No bottle shows on the Mac yet — make them in Kinelight › Bottle shows › Settings</div>'}</label>` : `
+      <div class="f" style="margin-top:14px"><span style="display:block;font-size:12px;color:var(--mut);margin-bottom:6px;display:flex;justify-content:space-between"><span>Interests (pick 4 — they change the graphics)</span><span style="color:${f.interests.length === 4 ? 'var(--lime)' : 'var(--mut)'}">${f.interests.length} of 4</span></span><div class="chips">${chips(INTERESTS, (x) => f.interests.includes(x), 'data-int')}</div></div>
+      <div class="f" style="margin-top:14px"><span style="display:block;font-size:12px;color:var(--mut);margin-bottom:6px">Favourite colour</span><div class="chips" style="gap:10px">${COLOURS.map((c) => `<button class="sw ${f.color === c ? 'on' : ''}" data-col="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}<input type="color" data-k="color" value="${esc(f.color)}" style="width:40px;height:40px;border:0;background:none;padding:0" aria-label="Any colour"></div></div>
+      <div class="f" style="margin-top:14px"><span style="display:block;font-size:12px;color:var(--mut);margin-bottom:6px">Track (Spotify)</span>
+        <div style="display:flex;gap:8px"><input class="i" data-k="q" value="${esc(f.q)}" placeholder="Search Spotify, or paste a song link" enterkeyhint="search"><button class="btn sm" data-a="search" ${f.searching ? 'disabled' : ''}>${f.searching ? '…' : 'Find'}</button></div>
+        ${f.track ? `<div class="track on"><img src="${esc(f.track.image)}" alt="" onerror="this.style.visibility='hidden'"><div style="flex:1;min-width:0"><b>${esc(f.track.name)}</b><small>${esc(f.track.artist)}${f.track.durationMs ? ' · ' + mmss(f.track.durationMs / 1000) : ''} · link saved</small></div><span style="color:var(--lime)">✓</span></div>` : ''}
+        ${f.results.filter((t) => t.uri !== f.track?.uri).map((t, i) => `<button class="track" data-pick="${i}"><img src="${esc(t.image)}" alt="" onerror="this.style.visibility='hidden'"><div style="flex:1;min-width:0"><b>${esc(t.name)}</b><small>${esc(t.artist)}${t.durationMs ? ' · ' + mmss(t.durationMs / 1000) : ''}</small></div></button>`).join('')}
+        ${f.track && !f.track.durationMs ? `<label class="f"><span>How long to play it (minutes)</span><input class="i" type="number" min="0.5" max="15" step="0.5" data-k="mins" value="${esc(f.mins || 3)}"></label>` : ''}
+      </div>`}
+      <label class="f"><span>Personal message (shown on the screen)</span><input class="i" data-k="message" value="${esc(f.message)}" placeholder="e.g. Congrats Priya &amp; Tom!" maxlength="120"></label>
+      <div class="f" style="margin-top:14px"><span style="display:block;font-size:12px;color:var(--mut);margin-bottom:6px">Pick a time</span><div style="display:flex;gap:8px"><input class="i" type="date" data-k="date" value="${esc(f.date)}"><input class="i" type="time" data-k="time" value="${esc(f.time)}" style="width:130px"></div></div>
+      <div class="err">${esc(err)}</div>
+      <div class="foot"><button class="btn" data-a="save" ${busy ? 'disabled' : ''}>Save to the schedule</button></div>`;
+  }
+
+  // ---- A show: everything that was asked for, Standby and GO ----
+  function info(b) {
+    const base = baseOf(b);
+    return `<div class="card"><small>Client</small><b>${esc(b.client)}</b>${b.celebrating ? `<div style="color:#c9d1bb;font-size:13px">${esc(b.celebrating === 'Other' ? b.celebratingOther || 'Other' : b.celebrating)}</div>` : ''}${b.where ? `<div style="color:#c9d1bb;font-size:13px">${esc(b.where)}</div>` : ''}</div>
+      ${b.kind === 'custom' ? `<div class="card"><small>Interests</small><div class="chips" style="margin-top:6px">${b.interests.map((x) => `<span class="chip on" style="padding:5px 9px;min-height:0;font-size:12px">${esc(x)}</span>`).join('') || '—'}</div></div>
+      <div class="card" style="display:flex;gap:12px;align-items:center"><span style="width:28px;height:28px;border-radius:50%;background:${esc(b.color)}"></span><div><small>Favourite colour</small><b>${esc(b.color)}</b></div></div>
+      <div class="card"><small>Track</small><b>${esc(b.track?.name || '—')}</b><small>${esc(b.track?.artist || '')}${b.track?.url ? ' · ' + esc(b.track.url.replace('https://', '')) : ''}</small></div>` : `<div class="card"><small>Bottle show</small><b>${esc(base?.name || 'Missing — pick another')}</b>${base?.duration ? `<small>${mmss(base.duration)}</small>` : ''}</div>`}
+      ${b.message ? `<div class="card"><small>Personal message</small>${esc(b.message)}</div>` : ''}`;
+  }
+  function detailView(b) {
+    const mins = Math.round((Date.parse(b.at) - Date.now()) / 60000), sb = b.status === 'standby';
+    const other = st.bookings.find((x) => x.id !== b.id && ['standby', 'go', 'running', 'ended'].includes(x.status));
+    return `<div class="top"><button class="back" data-a="home">‹ Schedule</button>${sb ? '<span class="pill lime">STANDING BY</span>' : isDue(b) ? `<span class="pill red">${mins > 0 ? `Due in ${mins} min` : 'Due now'}</span>` : `<span class="pill">${hhmm(b.at)} · ${dayOf(b.at)}</span>`}</div>
+      <h2>${esc(b.title)}</h2><div style="color:var(--mut);font-size:13px">${hhmm(b.at)}${b.where ? ' · ' + esc(b.where) : ''}${lenOf(b) ? ' · ' + mmss(lenOf(b)) + ' show' : ''}</div>
+      ${info(b)}
+      <div class="note">${sb ? 'The operator has been warned and the club is fading down. Press GO when the bottles are ready — the lights fade to off, then the show starts.' : 'Standby warns the busking operator and the club, then fades the room down.'}</div>
+      ${other ? `<div class="err">${esc(other.title)} is on — complete it first.</div>` : `<div class="err">${esc(err)}</div>`}
+      <div class="foot">${sb ? `<button class="btn danger" data-act="abort" style="flex:1">Stand down</button>` : `<button class="btn out" data-act="standby" style="flex:1" ${other || busy ? 'disabled' : ''}>Standby</button>`}<button class="btn" data-act="go" style="flex:1;font-size:18px" ${!sb || other || busy ? 'disabled' : ''}>GO</button></div>
+      ${!sb ? `<div class="foot"><button class="btn ghost" data-a="del" style="flex:1">Remove from schedule</button></div>` : ''}`;
+  }
+  function runningView(b) {
+    const run = st.run && st.run.bookingId === b.id ? st.run : null, ended = b.status === 'ended';
+    const left = run?.endsAt ? Math.max(0, (run.endsAt - Date.now()) / 1000) : null, len = lenOf(b);
+    const pct = ended ? 100 : len && left != null ? Math.min(100, Math.max(0, (1 - left / len) * 100)) : 0;
+    const phase = ended ? 'Lights faded to black · back to the operator shortly' : run?.phase === 'fadeout' ? 'Lights fading to off…' : run?.phase === 'playing' ? `Playing · ${left != null ? mmss(left) + ' left' : ''}` : 'Starting…';
+    return `<div class="top"><button class="back" data-a="home">‹ Schedule</button><span class="pill lime">${ended ? 'FINISHED' : 'ON NOW'}</span></div>
+      <div class="eyebrow">Bottle show</div><h2>${esc(b.title)}</h2><div style="color:var(--mut);font-size:13px">${esc(b.client)}${b.where ? ' · ' + esc(b.where) : ''}</div>
+      <div class="big">${ended ? '✓' : left != null && run?.phase === 'playing' ? mmss(left) : '…'}</div>
+      <div style="text-align:center;color:var(--mut)">${esc(phase)}</div>
+      ${run?.error ? `<div class="err" style="text-align:center">${esc(run.error)}</div>` : ''}
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="err">${esc(err)}</div>
+      <div style="flex:1"></div>
+      <div class="foot"><button class="btn" data-act="complete" ${busy ? 'disabled' : ''}>Complete</button></div>
+      <div style="text-align:center;font-size:12px;color:var(--mut);margin-top:8px">Complete moves this show to Completed on the schedule</div>
+      ${!ended ? `<div class="foot"><button class="btn danger" data-act="abort">Stop the show</button></div>` : ''}`;
+  }
+
+  // ---- Taps and typing ----
+  document.addEventListener('input', (e) => {
+    if (e.target.id === 'pw') { pin = e.target.value; return; }
+    const k = e.target.dataset?.k; if (!k) return;
+    if (!form) return;
+    form[k] = k === 'baseId' ? Number(e.target.value) : e.target.value;
+    if (k === 'color') draw(true);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'pw') { e.preventDefault(); act('login'); }
+    if (e.target.dataset?.k === 'q') { e.preventDefault(); act('search'); }
+  });
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'pw') return;
+    const d = t.dataset;
+    if (d.open) return go({ name: 'detail', id: Number(d.open) });
+    if (d.kind && form) { form.kind = d.kind; return draw(true); }
+    if (d.cel && form) { form.celebrating = form.celebrating === d.cel ? '' : d.cel; return draw(true); }
+    if (d.int && form) { const i = form.interests.indexOf(d.int); if (i >= 0) form.interests.splice(i, 1); else if (form.interests.length < 4) form.interests.push(d.int); else { err = 'Four interests at most — take one off first'; } draw(true); err = ''; return; }
+    if (d.col && form) { form.color = d.col; return draw(true); }
+    if (d.pick != null && form) { const list = form.results.filter((x) => x.uri !== form.track?.uri); form.track = list[Number(d.pick)]; form.results = []; return draw(true); }
+    if (d.act) return doAction(d.act);
+    if (d.a) return act(d.a);
+  });
+  async function act(a) {
+    if (a === 'login') {
+      busy = true; err = ''; draw(true);
+      try { const j = await post('/bottle/login', { password: pin }); token = j.token; localStorage.setItem('bottle-token', token); pin = ''; view = { name: 'schedule' }; await poll(); }
+      catch (e) { err = e.message; }
+      busy = false; return draw(true);
+    }
+    if (a === 'home') { form = null; return go({ name: 'schedule' }); }
+    if (a === 'new') { form = newForm('custom'); return go({ name: 'create' }); }
+    if (a === 'search' && form) {
+      const q = form.q.trim(); if (!q) return;
+      form.searching = true; err = ''; draw(true);
+      try {
+        if (/open\.spotify\.com|^spotify:/.test(q)) { const j = await api('/bottle/spotify/link?url=' + encodeURIComponent(q)); form.track = j.track; form.results = []; }
+        else { const j = await api('/bottle/spotify/search?q=' + encodeURIComponent(q)); form.results = j.tracks; if (!j.tracks.length) err = 'Nothing found on Spotify'; }
+      } catch (e) { err = e.message; }
+      form.searching = false; return draw(true);
+    }
+    if (a === 'save' && form) {
+      const f = form, at = new Date(`${f.date}T${f.time}`);
+      if (f.kind === 'custom' && f.interests.length !== 4) { err = 'Pick 4 interests — they shape the graphics'; return draw(true); }
+      if (f.kind === 'custom' && f.celebrating === 'Other' && !f.celebratingOther.trim()) { err = 'Type what they’re celebrating'; return draw(true); }
+      if (isNaN(at)) { err = 'Pick a date and time'; return draw(true); }
+      const track = f.track ? { ...f.track, durationMs: f.track.durationMs || Math.round((Number(f.mins) || 3) * 60000) } : null;
+      busy = true; err = ''; draw(true);
+      try { await post('/bottle/booking', { kind: f.kind, baseId: f.baseId, client: f.client, where: f.where, celebrating: f.celebrating, celebratingOther: f.celebratingOther, interests: f.interests, color: f.color, track, message: f.message, at: at.toISOString(), by: 'phone' }); form = null; await poll(); go({ name: 'schedule' }); }
+      catch (e) { err = e.message; }
+      busy = false; return draw(true);
+    }
+    if (a === 'del' && view.name === 'detail') { if (!confirm('Remove this show from the schedule?')) return; try { await post('/bottle/delete', { id: view.id }); await poll(); go({ name: 'schedule' }); } catch (e) { err = e.message; draw(true); } }
+  }
+  async function doAction(what) {
+    if (view.name !== 'detail') return;
+    if (what === 'abort' && !confirm('Stop this bottle show? The lights go back to the operator.')) return;
+    busy = true; err = ''; draw(true);
+    try { await post('/bottle/action', { id: view.id, action: what }); await poll(); if (what === 'complete') go({ name: 'schedule' }); }
+    catch (e) { err = e.message; }
+    busy = false; draw(true);
+  }
+  poll(); draw(true);
+})();
+</script>
+</body>
+</html>

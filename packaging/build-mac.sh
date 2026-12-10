@@ -37,7 +37,7 @@ echo "== 2/5 Assembling the app"
 STAGE="$ROOT/release/.stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE/server"
 cp packaging/app/main.cjs packaging/app/preload.cjs "$STAGE/"
-cp server/*.mjs server/remote.html server/ipad.html server/ipad-icon.png "$STAGE/server/"
+cp server/*.mjs server/remote.html server/ipad.html server/bottle.html server/ipad-icon.png "$STAGE/server/"
 # App audio (Spotify and other apps out of chosen outputs): a small Mac helper, built here from packaging/apptap.
 # It needs Apple's developer tools (once: xcode-select --install). Without them the app is built without App audio.
 if xcrun --find clang >/dev/null 2>&1; then

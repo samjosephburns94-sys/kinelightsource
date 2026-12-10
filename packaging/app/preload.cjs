@@ -12,6 +12,11 @@ contextBridge.exposeInMainWorld('kinelight', {
   perms: () => ipcRenderer.invoke('kinelight:perms'),
   askPerm: (kind) => ipcRenderer.invoke('kinelight:perm-ask', kind),
   openPerm: (pane) => ipcRenderer.invoke('kinelight:perm-open', pane),
+  /** The Bottle Shows menu: called with what was picked ('schedule', 'create', 'standby', 'go', 'complete', 'screen', 'settings', 'lock'). */
+  onBottle(cb) {
+    ipcRenderer.removeAllListeners('kinelight:bottle');
+    ipcRenderer.on('kinelight:bottle', (_e, action) => cb(String(action)));
+  },
   /** Called with { name, text } for each .kinelight file opened from Finder, the Dock or File › Open Show. */
   onOpenShow(cb) {
     ipcRenderer.removeAllListeners('kinelight:open-show');

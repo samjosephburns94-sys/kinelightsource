@@ -4,7 +4,7 @@ import { appAudio, runScene } from './_lumen/appAudio';
 import { applySavedZoom } from './_lumen/zoom';
 import { replayMidi } from './_lumen/midiRec';
 import { later, cancel, freezeTimers, thawTimers } from './_lumen/pauseClock';
-import { ChevronDown, Sparkles, SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Redo2, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
+import { ChevronDown, Wine, Sparkles, SlidersVertical, Gamepad2, ListChecks, Layers, MonitorPlay, Contrast, History as HistoryIcon, Clapperboard, HardDrive, Activity, LampCeiling, Box, Boxes, Camera, CircleUserRound, Grid2x2, Command, Lock, Redo2, Undo2, Eye, EyeOff, Flame, Keyboard, Library, ListOrdered, Power, Radar, Settings, SlidersHorizontal, Users, Zap } from 'lucide-react';
 import GetStarted from './_lumen/GetStarted';
 import SecondScreen from './_lumen/SecondScreen';
 import { watchKeyHints } from './_lumen/keyHints';
@@ -44,6 +44,9 @@ import { playStep, side, stepPlayer } from './_lumen/stepSound';
 import { smpte } from './_lumen/timeline';
 import SfxPage from './_lumen/SfxPage';
 import HousePage from './_lumen/HousePage';
+import BottleShowsPage, { openBottleScreen } from './_lumen/BottleShowsPage';
+import BottleScreen from './_lumen/BottleScreen';
+import { askBottlePage, bottleMenuAction, mmss as bottleMmss, useBottleAlert, useBottleRunner } from './_lumen/bottle';
 import DiskPage from './_lumen/DiskPage';
 import MediaPage from './_lumen/MediaPage';
 import { useAutosave, useMediaSync } from './_lumen/diskStore';
@@ -157,6 +160,8 @@ const nav: [ViewKey, string, typeof Box][] = [
   ['mixer', 'Sound mixer', SlidersVertical], ['midi', 'MIDI & controllers', Gamepad2],
   ['videomap', 'Video mapping', MonitorPlay], ['sfx', 'Pyro & SFX', Flame], ['house', 'House lights', LampCeiling], ['tracking', 'Camera tracking', Camera],
   ['network', 'Output', Activity], ['monitor', 'Network', Radar], ['disk', 'Disk', HardDrive], ['settings', 'Settings', Settings],
+  // Last here so the ⌥1–0 screen keys stay as they were; on the side bar it sits under Shows.
+  ['bottle', 'Bottle shows', Wine],
 ];
 /** The side bar: the main screens on their own, the rest in groups that open underneath (one at a time). */
 type RailGroup = { group: string; label: string; icon: typeof Box; items: ViewKey[] };
@@ -165,7 +170,7 @@ const railGroups: RailGroup[] = [
   { group: 'extras', label: 'Extras', icon: Sparkles, items: ['videomap', 'sfx', 'house', 'tracking'] },
   { group: 'net', label: 'Network', icon: Radar, items: ['network', 'monitor'] },
 ];
-const railOrder: (ViewKey | RailGroup)[] = ['control', 'busk', 'cues', 'cuelist', 'media', 'looks', 'stage', railGroups[0], 'mixer', 'midi', railGroups[1], railGroups[2], 'disk', 'settings'];
+const railOrder: (ViewKey | RailGroup)[] = ['control', 'busk', 'cues', 'bottle', 'cuelist', 'media', 'looks', 'stage', railGroups[0], 'mixer', 'midi', railGroups[1], railGroups[2], 'disk', 'settings'];
 
 /** The keys that work on each screen (shown under the top bar while Shortcuts is on). */
 const everywhere: [string, string][] = [['Space', 'GO'], ['⇧Space', 'Back'], ['J', 'Go to cue number'], ['B', 'Blackout'], ['Q / ⇧Q', 'Record / update cue'], ['⌘Z / ⇧⌘Z', 'Undo / redo'], ['L', 'Looks (R records)'], ['T', 'Tap tempo'], ['P', 'Play / pause track'], ['⌥1–0', 'Screens'], ['⌘K', 'Search'], ['Right-click', 'Menu for what you click'], ['?', 'All keys']];
@@ -177,7 +182,7 @@ const onScreen: Partial<Record<ViewKey, [string, string][]>> = {
   sfx: [['B', 'Blackout (pyro stays safe)']],
 };
 /** Short names for the side bar, where space is tight. */
-const railLabel: Partial<Record<ViewKey, string>> = { midi: 'MIDI', mixer: 'Mixer', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map', sfx: 'Pyro & SFX', network: 'Output', monitor: 'Network' };
+const railLabel: Partial<Record<ViewKey, string>> = { bottle: 'Bottles', midi: 'MIDI', mixer: 'Mixer', inuse: 'In use', tracking: 'Tracking', house: 'House', videomap: 'Video map', sfx: 'Pyro & SFX', network: 'Output', monitor: 'Network' };
 const navLabel = (v: ViewKey) => (v === 'start' ? 'Get started' : v === 'account' ? 'Account' : nav.find((n) => n[0] === v)?.[1] || v);
 /**
  * Screens that belong to Kinelight Pro: locked (with Upgrade) on a plan that doesn't include them. 'core' screens are
@@ -185,14 +190,14 @@ const navLabel = (v: ViewKey) => (v === 'start' ? 'Get started' : v === 'account
  */
 const viewFeature: Partial<Record<ViewKey, string>> = {
   busk: 'busk', cues: 'timecode', sfx: 'pyro', tracking: 'tracking', monitor: 'network',
-  videomap: 'video_wall', house: 'house', disk: 'venues', media: 'core', start: 'core', stage: 'core', patch: 'core', library: 'core', groups: 'core', looks: 'core', network: 'core', settings: 'core',
+  videomap: 'video_wall', house: 'house', disk: 'venues', bottle: 'core', media: 'core', start: 'core', stage: 'core', patch: 'core', library: 'core', groups: 'core', looks: 'core', network: 'core', settings: 'core',
 };
 
 /** Whole days left until an ISO date (0 once it's passed). */
 const daysUntil = (iso: string) => Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400000));
 
-/** ?screen=stage or ?screen=cues: a second-screen window that mirrors the main one. */
-const screenMode = typeof window === 'undefined' ? null : ((m) => (m === 'stage' || m === 'cues' ? m : null))(new URLSearchParams(window.location.search).get('screen'));
+/** ?screen=stage, ?screen=cues or ?screen=bottle: a second-screen window (the first two mirror the main one; the bottle screen follows the bridge). */
+const screenMode = typeof window === 'undefined' ? null : ((m) => (m === 'stage' || m === 'cues' || m === 'bottle' ? m : null))(new URLSearchParams(window.location.search).get('screen'));
 
 /** Nothing but the tempo differs between two versions of the show. */
 function onlyTempoChanged(a: ShowState, b: ShowState): boolean {
@@ -1863,7 +1868,7 @@ export default function Home() {
   // Show clock: from the first GO of the session (reset from the clock itself).
   const [showStart, setShowStart] = useState<number | null>(null);
   // Second-screen windows decide after loading (the server always renders the full app).
-  const [screen, setScreen] = useState<'stage' | 'cues' | null>(null);
+  const [screen, setScreen] = useState<'stage' | 'cues' | 'bottle' | null>(null);
   useEffect(() => { setScreen(screenMode); }, []);
 
   // Go to a cue by its number (J).
@@ -1964,6 +1969,20 @@ export default function Home() {
   // show the next time a preset is saved or deleted.
   useEffect(() => { if (ready && show.buskPresets) buskPresets.fromShow(show.buskPresets); }, [ready, show.buskPresets]);
   useRemoteLink(ctxRef, bridgeBase);
+  // Bottle shows: only the window that sends to the lights runs them.
+  useBottleRunner(ctxRef, !screenMode && !outputBlocked);
+  const bottleAlert = useBottleAlert();
+  useEffect(() => {
+    const mac = (window as unknown as { kinelight?: { onBottle?: (cb: (a: string) => void) => void } }).kinelight;
+    if (screenMode || !mac?.onBottle) return;
+    mac.onBottle((a) => {
+      const L = ctxRef.current;
+      if (a === 'standby' || a === 'go' || a === 'complete') { void bottleMenuAction(a, L.notify); return; }
+      if (a === 'screen') { openBottleScreen(L.notify); return; }
+      L.go('bottle');
+      if (a === 'schedule' || a === 'create' || a === 'settings' || a === 'lock') setTimeout(() => askBottlePage(a), 50);
+    });
+  }, []);
   usePeerLink(ctxRef, bridgeBase);
   useMidi(ctxRef);
 
@@ -2126,6 +2145,8 @@ export default function Home() {
   const canPreview = ready && view !== 'control' && view !== 'stage' && view !== 'tracking' && view !== 'start';
   const preview = canPreview && liveOn;
 
+  // ?screen=bottle: the bottle shows' graphics for the video output (it follows the bridge, not this window).
+  if (screen === 'bottle') return <BottleScreen />;
   if (screen) return <LumenContext.Provider value={ctx}>{ready ? <Locked feature="video_wall"><SecondScreen mode={screen} /></Locked> : <div className="loading">Loading…</div>}</LumenContext.Provider>;
 
   return (
@@ -2192,6 +2213,11 @@ export default function Home() {
             </div>
           </header>
           {blind && <div className="blind-banner" role="status"><EyeOff size={14} /><b>BLIND</b><span>You&rsquo;re editing without the lights changing. Record (Q / ⇧Q / R) saves what you see here; GO still runs the real lights.</span><button onClick={() => { setBlind(false); notify('Blind off'); }}>Leave blind</button></div>}
+          {bottleAlert && <div className={'bottle-alert ' + bottleAlert.phase} role="alert">
+            <b>{bottleAlert.phase === 'standby' ? 'BOTTLE SHOW · STANDBY' : bottleAlert.phase === 'ended' ? 'BOTTLE SHOW · FINISHED' : 'BOTTLE SHOW · ON'}</b>
+            <span>{bottleAlert.title}{bottleAlert.where ? ` · ${bottleAlert.where}` : ''}{bottleAlert.client ? ` · ${bottleAlert.client}` : ''} — {bottleAlert.phase === 'standby' ? 'the club is fading down; the lights go to off on GO' : bottleAlert.phase === 'ended' ? 'lights at black; back to you within 30 seconds' : bottleAlert.phase === 'go' ? 'lights fading to off' : <BottleLeft endsAt={bottleAlert.endsAt} />}</span>
+            <button onClick={() => setView('bottle')}>Open</button>
+          </div>}
           {showKeys && <div className="key-strip" aria-label="Keyboard shortcuts on this screen">
             {[...(onScreen[view] || []), ...everywhere].map(([k, what]) => <span key={k + what}><kbd>{k}</kbd>{what}</span>)}
           </div>}
@@ -2223,6 +2249,7 @@ export default function Home() {
               {view === 'mixer' && <MixerPage />}
               {view === 'sfx' && <Locked feature="pyro"><SfxPage /></Locked>}
               {view === 'house' && <Locked feature="core"><HousePage /></Locked>}
+              {view === 'bottle' && <Locked feature="core" name="Bottle shows"><BottleShowsPage /></Locked>}
               {view === 'disk' && <Locked feature="core"><DiskPage /></Locked>}
               {view === 'media' && <Locked feature="core"><MediaPage /></Locked>}
               {view === 'videomap' && <VideoMapPage />}
@@ -2257,6 +2284,13 @@ export default function Home() {
       </main>
     </LumenContext.Provider>
   );
+}
+
+/** Time left in the bottle show that's on, ticking. */
+function BottleLeft({ endsAt }: { endsAt: number | null }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
+  return <>{endsAt ? `${bottleMmss(Math.max(0, (endsAt - now) / 1000))} left — the lights are the bottle show’s until it ends` : 'playing'}</>;
 }
 
 /**
