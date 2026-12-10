@@ -3,6 +3,131 @@
 Kinelight for Mac. Downloads are on the [releases page](https://github.com/samjosephburns94-sys/kinelight.app/releases);
 subscribers also get them from their Subscriptions page on [kinelight.brnzy.co.uk](https://kinelight.brnzy.co.uk).
 
+## 0.5.0 — 10 December 2026
+
+A sound mixer for FOH, the foyer and anywhere else, a running order you can read at a glance, layered video effects,
+new timeline lanes for house lights, Spotify and the piece's own sound, and a simpler, tidier layout everywhere.
+
+### Highlights
+- **Sound mixer.** A new Mixer page. Make a feed for each place you send sound (FOH, the foyer, a second room, the
+  dressing rooms), each on its own output and channels, with its own master and mute. Every feed has a fader for
+  the show's sound, for apps such as Spotify, and for **microphones and line inputs**. Every fader and mute can go on
+  MIDI.
+- **One row per GO.** In the running order, steps that go together sit side by side under one GO number, each as a
+  small coloured card that says what it does in a few words ("To Show", "Down to 30%", "Video out, then stop") and how
+  long it takes. Show mode drops every edit control; Edit mode opens a step in a panel down the right.
+- **Video effects.** Layer effects on any video — black & white, a colour over the top, contrast, old film, dark
+  edges, mirror and more — live on the screen output, the 3D wall, the previews and in the colours the lights take from
+  the video. Your file is never changed.
+- **New timeline lanes.** House lights, Spotify, Sound (fade the piece's own track or video sound) and MIDI, and
+  **Edit rows** to choose which rows every timeline shows, and in what order.
+- **Record your MIDI controller.** Press REC, play the piece and move your faders: the moves are recorded onto the
+  timeline and play back the same every time.
+
+### New layout
+- **Side bar in groups.** Patch (Library, Fixtures in use, Fixtures, Groups), Extras and Network (Output, Network)
+  open and close like folders, so the side bar is shorter and everything is still one click away.
+- **Settings as sections that open and close:** Appearance, Sound, Video, Phone remote, Default fades, Controllers &
+  output and Show. Only the section you open takes up room.
+- **Dark only.** The light theme is gone; the high-contrast switch stays.
+- **Zoom** (Settings › Appearance) makes the whole app bigger or smaller, for a small laptop or a big screen.
+- **Shows page.** The GO panel stays pinned at the top with a **jump bar** under it — Now, Pre-show, each act and its
+  pieces, Interval, Post-show — so you can get anywhere in a long show in one click. The add buttons have short names
+  (Piece, House lights, Audio playback, Video, Break, Wait, Timer, Spotify, Fade, Mixer, Act), and the rarely used
+  tools (cue sheet, renumber, download, open a show file, delete all) are under **More**.
+- **Running order, Show mode:** one row per GO; rows you've done fade back; the live row shows NOW and the next shows
+  NEXT; each row has Play from here. Pieces show their name, cues, length and how they start, with no edit controls.
+- **Running order, Edit mode:** click a card to change it in the panel on the right — when it starts (**With GO**,
+  **After a wait**, **When it ends** or **Own GO**) and everything else about it. **+ with GO** adds a step that goes at
+  the same moment as the others in that row. Esc closes the panel.
+- **MIDI page:** choosing what a control does is now step by step — a section, then a kind of control, then which one
+  — as buttons on screen instead of long lists. Only the main MIDI device is listed when one is connected; Stream Deck
+  folds away when it isn't plugged in, and OSC when it's off.
+- **Looks** open full size.
+
+### New
+#### Sound
+- **Sound mixer** (Mixer, in the side bar; Settings › Sound has a shortcut).
+  - **Start with FOH** makes the main feed: where Kinelight's sound already plays. Its master is your Sound output
+    level and its mute is your Sound output mute, so nothing changes until you add more.
+  - **Add a feed** for each other place, on any output and channel pair. Other feeds get their own copy of the show's
+    sound, which follows fades and soundboard ducking.
+  - **Add an app** (Spotify first): its sound comes through Kinelight wherever its fader is up, and goes quiet on its
+    own speakers while it does. With every one of its faders down, it plays as normal.
+  - **Add an input**: any microphone or input on the Mac — one channel, or a stereo pair — with a name and up to
+    +24 dB of gain. Raise its fader in a feed and it plays there.
+  - **M** under any app or input mutes it in every feed at once, with no gap in the rest of the sound.
+  - Levels move live, with meters on every strip.
+- **Mixer step** in the running order: set any mixer faders to new levels over a fade time — the foyer down when the
+  show starts, up again at the interval.
+- **MIDI for the mixer:** a fader for any source in any feed, a feed's master, **output mute** (a whole feed) and
+  **input / app mute** (a mic or an app, everywhere).
+
+#### Timeline
+- **House lights lane.** Pick a house preset and add it at the playhead (or right-click the lane). Click it for its
+  own fade. Jumping into a piece puts the house where the lane has left it by then.
+- **Spotify lane.** Anything a Spotify step can do — play a playlist, fade in, fade to a volume, fade out and stop,
+  pause, resume, set the volume, next — at a moment in a piece. Click it to choose the playlist, volume and fade.
+  Jumping around the timeline never starts Spotify.
+- **Sound lane.** Fade the piece's own sound — its track, or its video's sound — to a level over a time: under a
+  speech, out at the end. Drag its end to give it a length and the sound comes back up after. Jumping into a piece
+  puts the sound at the level the lane has by then.
+- **MIDI lane.** With REC on, moves on your MIDI controller are recorded onto the timeline as you play, and replay
+  with the piece. Record again over part of it to punch in; click a recording to see and edit its curve.
+- **Edit rows.** Where the timeline said Track, **Edit rows** lists every row: untick to hide one, drag (or the
+  arrows) to reorder. It applies to every piece's timeline, in Shows and on Control, and is saved with the show.
+  **Back to the usual order** puts it back. A hidden row still plays; its power button is what stops it.
+
+#### Video
+- **Video effects** (Media › open a video › Effects). Add layers and they work top to bottom, each on the picture the
+  ones above it made:
+  - Black & white, Colour over the top (Tint, Multiply, Glow, Overlay or Soft light), Contrast, Brightness, Colour
+    strength, Shift colours, Old film, Negative, Soft focus, Dark edges and Mirror.
+  - Each layer can be turned off, set with its slider (double-click puts it back), dragged into another order or
+    removed. Starting points: Black & white, B&W + colour, Old film, Cold night and Warm glow.
+  - On a piece's video, or a running-order video, choose **Same as the file** (the same everywhere that file is used)
+    or **Just for this piece**.
+  - The effects show live on the screen output, the 3D wall, every preview and in the colours the lights take from the
+    video (Video mapping).
+
+#### MIDI and controllers
+- **Take over lights by their real channels.** The take-over editor works per type of light, with the channels that
+  light really has, its ranges by name, saved palettes and framing.
+- **Move pads and keys.** Choose **Move** at the top, then drag a pad on your controller's picture (or a Stream Deck
+  key) to where you want it.
+- **A look on a fader**, and **take over lights** from a fader or pad.
+
+#### Looks
+- Each look's picture is a **3D view of the stage, always from the front.**
+- **Delete several looks at once.**
+
+### Changed
+- **Steps that go together share a row.** A step that follows from when the one before starts now sits next to it
+  instead of underneath, in both modes.
+- **Loading a piece** puts dark lights straight onto its first cue's colour, position and beam (move in black), so the
+  first GO fades up with nothing moving or changing colour.
+- **The end of a piece:** effects stop where they are and the lights fade out as they are — no more blinking or dimmed
+  lights coming up. After the music ends, the lights hold for 5 s before the end blackout and the follow.
+- The feed mute on MIDI is now called **output mute**, and the mixer's fader on MIDI lists inputs too.
+
+### Fixed
+- The Shows page scrolls again, so every piece in a long show is reachable for reordering, with the GO panel and jump
+  bar still pinned.
+- The Shows page's left column always fits its own width and narrows on small windows; its add buttons no longer run
+  off the edge.
+- The Stream Deck card's text.
+
+### Good to know
+- The sound mixer needs the Mac app (not the browser version) and **macOS 14.2 or later**. The first time an app or the
+  show is sent through it, macOS asks to let Kinelight record this computer's audio (Screen & System Audio Recording);
+  inputs need Microphone access. Allow both.
+- An input whose device runs at a different sample rate is switched to the output's rate while it's in a feed.
+- Keep a live microphone out of any feed whose speakers it can hear, or it will howl.
+- The phone remote's picture doesn't show video effects yet.
+- Shows saved in 0.5.0 keep everything older versions understand. New things (video effects, timeline rows, house,
+  Spotify and Sound lane events, mixer steps) are added alongside and are simply ignored by an older Kinelight. The
+  sound mixer's set-up is kept on each Mac.
+
 ## 0.3.0 — 9 November 2026
 
 The biggest update so far: blind and tracking cues, move in black, video mapping, a window for every fixture,
